@@ -1,0 +1,121 @@
+# AGENTS.md: rules for every worker on TurboBionica
+
+TurboBionica is a Windows 11 tray app. A global hotkey captures the screen, runs Windows OCR, and shows an
+overlay that redraws every word with a bold start. Plan, requirements and decisions: `docs/PLAN.md`.
+Brief: `docs/brief/bold-reader-prompt.md`.
+
+## Build and test: one command
+
+```
+bash scripts/ci/check.sh
+```
+
+- It restores, builds the whole solution (Release) and runs every automated test. It exits non-zero on any
+  failure. It also fails when a test project runs zero tests.
+- Agent Manager runs it in a Linux container (`docker/check.Dockerfile`): as user 1000, in `/work`, on a fresh
+  copy of the source without `.git`, with no network. There it builds all four projects and runs
+  `TurboBionica.Core.Tests`. It cannot run `TurboBionica.Windows.Tests`, so it prints a `SKIPPED` line for them.
+- On Windows (Git Bash) the same command also runs `TurboBionica.Windows.Tests`. If you change
+  `src/TurboBionica.App` or `tests/TurboBionica.Windows.Tests`, run it on Windows before you hand in.
+- To repeat Agent Manager's Linux check on this PC: `bash scripts/ci/check-in-docker.sh`.
+- Run from source: `dotnet run --project src/TurboBionica.App`.
+- Self-test (no window, no screen capture): `dotnet run --project src/TurboBionica.App -- --self-test`.
+- Release zip (T12): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`.
+
+T1 makes these scripts and records its findings (XAML on Linux, apphost warnings) in "Pitfalls" below.
+
+## Code map
+
+| Path | What | Runs in Agent Manager's check |
+|------|------|------|
+| `src/TurboBionica.Core/` | Pure logic: bolding rule, settings, hotkey text, `PixelRect`, `PixelBuffer`, colour sampling, OCR models and tiling, overlay layout, dim mask, frame signature. No Windows APIs. | built + tested |
+| `src/TurboBionica.App/` | WinExe `TurboBionica.exe`: Win32 interop, capture, OCR service, WPF measurer and renderer, overlay window, hooks, hotkeys, tray, settings window, autostart, self-test. | built only |
+| `tests/TurboBionica.Core.Tests/` | xunit tests for Core. | built + tested |
+| `tests/TurboBionica.Windows.Tests/` | xunit tests for App code (OCR, capture, renderer, hotkeys, registry). | built only |
+| `docker/`, `scripts/ci/`, `scripts/release/` | Check image, check scripts, release script. | – |
+
+Put logic in Core whenever it does not need Windows: only Core tests run in Agent Manager's check.
+
+## Conventions
+
+- C# 12, nullable on, warnings are errors, file-scoped namespaces (`TurboBionica.<Folder>`).
+- `sealed` classes by default; `record` / `readonly record struct` for data. Short methods. Comments say why.
+- Core is pure and deterministic: no Windows, WPF, WinForms, System.Drawing or file I/O except
+  `SettingsStore` (which takes its path as a parameter).
+- Coordinates are physical pixels: `PixelRect` (int X, Y, Width, Height; Right and Bottom are exclusive).
+  Use DIPs only inside WPF windows (settings window).
+- `PixelBuffer` is BGRA, 8 bits per channel, top-down, with an explicit stride.
+- P/Invoke: one partial class `Native` in `src/TurboBionica.App/Interop/`, one file per area:
+  `Native.Capture.cs` (T4), `Native.Window.cs` (T6), `Native.Input.cs` (T7). Add to your area's file.
+  Use `DllImport` with `SetLastError = true` where you read the error.
+- Async: no `async void` except event handlers, and those catch and log every exception.
+- UI text: plain English for a non-technical user. Every setting has a hint that says what it does.
+- Tests: xunit 2, names `Method_Condition_Result`, table tests with `[Theory]` where it fits.
+- Do not add NuGet packages. The check has no network, so every package must be in the check image.
+  If you need one, explain why in your report; the manager plans a devops task.
+- Keep the TFMs in `Directory.Build.props` properties. Never write `net8.0` in a project file.
+
+## Safety rules for your work on this PC
+
+- You work on the user's PC while the user uses it. Do not show windows or overlays on the screen, do not
+  capture the user's screen, and do not take common hotkeys. Verify with offscreen rendering
+  (`RenderTargetBitmap`), the self-test and the Windows tests. The user runs `docs/MANUAL-TESTS.md`.
+- Tests that register a hotkey use an unusual combination (for example Ctrl+Alt+Shift+F23) and unregister it.
+- Tests never write the real `%AppData%\TurboBionica` folder or the real `HKCU\...\Run` key: inject a temp
+  folder and a test registry key (`HKCU\Software\TurboBionica.Tests\<guid>`), and delete them afterwards.
+- Privacy (R17): no networking APIs, no image files written (not even in tests), no recognised text in logs
+  or exceptions. `PrivacyGuardTests` (T2) scans `src/` and fails on forbidden APIs.
+- Never print or commit tokens or keys.
+
+## Pitfalls
+
+- **Line endings.** This PC has `core.autocrlf=true`. `.gitattributes` keeps `*.sh` at LF. A CRLF shell
+  script fails in the Linux check.
+- **Offline check.** NuGet audit needs the network: `NuGetAudit` is off in `Directory.Build.props`. Every
+  package version is pinned; the image pre-loads exactly those versions.
+- **WPF and WinForms together.** Names clash (`Application`, `MessageBox`, `Color`, `Point`, `Brush`). The
+  App project removes the WinForms and System.Drawing global usings. Use aliases where you need both.
+- **DPI.** The process is PerMonitorV2 (`app.manifest`). `GetCursorPos`, `GetMonitorInfo`, DWM frame bounds,
+  `BitBlt`, OCR boxes and `UpdateLayeredWindow` all use physical pixels. Never convert overlay coordinates
+  to DIPs. Monitors can have negative coordinates.
+- **Native callbacks.** Keep every delegate that native code calls (WndProc, LL hooks, WinEvent) in a field.
+  If the GC collects it, the app crashes. LL hook callbacks must return fast: post work to the dispatcher.
+- **WPF threads.** WPF objects belong to their thread. Text measurement and `RenderTargetBitmap` need an STA
+  thread. Freeze brushes, geometries and bitmaps that another thread uses. Use `TextFormattingMode.Ideal`
+  for measurement and rendering, so both give the same widths.
+- **Bold ratio.** `ceil(10 × 0.3)` is 4 in floating point. Round the product (for example to 9 decimals)
+  before `Math.Ceiling`.
+- **GUI exe from PowerShell.** PowerShell does not wait for a WinExe. Use `Start-Process -Wait -PassThru` and
+  read `ExitCode`. A WinExe has no console: `--version` and `--self-test` use `AttachConsole` and `--report`.
+- **Elevated windows.** Hooks and hotkeys of a normal process do not see input in elevated (admin) windows.
+  This is a Windows rule (UIPI), not a bug. The README explains it.
+- **Hotkey capture box.** Registered global hotkeys never reach the settings window. Suspend the hotkeys while
+  the hotkey box has focus.
+
+## Shared files: one task at a time
+
+| File | Who may change it, in this order |
+|------|----------------------------------|
+| `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.gitattributes`, `.gitignore`, `docker/check.Dockerfile`, `scripts/ci/*` | T1, then T12. Others: report the need. |
+| `TurboBionica.sln`, all `*.csproj` | T1 creates them. T9 adds the icon to the App project. T12 may add publish settings. SDK-style projects include new `.cs` files by themselves. |
+| `src/TurboBionica.Core/Settings/AppSettings.cs` | T2 only (it defines every field, also for T8, T10, T11). |
+| `src/TurboBionica.Core/Layout/OverlayLayout.cs`, `OverlayScene.cs` | T5, then T6 (calibration). |
+| `src/TurboBionica.App/Program.cs` | T1 → T6 (`--self-test`) → T7 (app start) → T8 (`--uninstall`). |
+| `src/TurboBionica.App/Tray/TrayIcon.cs` | T7 creates it. T8, T9, T10 each add their part in their own method; do not reformat the file. |
+| `src/TurboBionica.App/Overlay/OverlayController.cs` | T7, then T10. |
+| `src/TurboBionica.App/Overlay/OverlayRenderer.cs` | T6, then T11. |
+| `README.md` | T1 (skeleton), T12 (full text). Others: put README notes in the hand-in report. |
+| `docs/MANUAL-TESTS.md` | Every task, only in its own section. |
+| `AGENTS.md`, `docs/PLAN.md` | The manager. T1 and T12 may edit "Build and test" and "Pitfalls". |
+
+## Definition of done
+
+1. `bash scripts/ci/check.sh` passes. If you changed App code or Windows tests, it passes on Windows too.
+2. New behaviour has automated tests: Core code in `TurboBionica.Core.Tests`, Windows code in
+   `TurboBionica.Windows.Tests`.
+3. `docs/MANUAL-TESTS.md` has an item for every feature the user can see, in your task's section. Each item
+   starts with the task ID (no numbers: tasks run in parallel), then says what to do and what the user sees.
+   Example: `- T7: Open Notepad with some text. Press Ctrl+Alt+B. The text gets bold word starts in under a second.`
+4. You changed no shared file outside your row in the table above, and added no NuGet package.
+5. Your report lists what you changed, the test results, measured numbers (timings, alignment), and any
+   problem you found outside your task.

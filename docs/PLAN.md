@@ -1,0 +1,190 @@
+# TurboBionica: project plan
+
+## Goal
+
+TurboBionica is a small Windows 11 tray app. When the user presses a global hotkey (default **Ctrl+Alt+B**),
+the app captures the monitor under the mouse, finds all words with the built-in Windows OCR, and shows a
+topmost overlay. The overlay covers each word with its own background colour and draws the word again in the
+same place, size and colour, with the first part of the word in **bold**. This helps the eyes jump from word to
+word. It works in every app, because it works on screen pixels. Everything runs locally.
+
+Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual checks: `docs/MANUAL-TESTS.md`.
+
+## Requirements checklist
+
+| ID | Requirement (from the brief) | Tasks |
+|----|------------------------------|-------|
+| R1 | Global hotkey Ctrl+Alt+B (`RegisterHotKey`) works from any app. | T7 |
+| R2 | Capture the monitor under the mouse, or only the active window (setting "scope"). | T4, T5, T7 |
+| R3 | OCR with `Windows.Media.Ocr`, offline. | T4 |
+| R4 | Borderless, topmost, full-screen overlay on that monitor. | T6 |
+| R5 | Cover each word with a rectangle in its background colour: the median of the pixels around the word box. | T3, T5, T6 |
+| R6 | Draw each word again at the same spot and size (from the OCR line height), in the original text colour (the pixels in the box that differ most from the background). | T3, T5, T6 |
+| R7 | Bold the first part of each word; the rest stays at normal weight. | T2, T6 |
+| R8 | The hotkey again, or Esc, closes the overlay. | T7 |
+| R9 | A click, a scroll or a window switch closes the overlay. | T7 |
+| R10 | Bolding rule: count letters only; leading punctuation and numbers stay unchanged; 1–3 letters: bold 1; 4 letters: bold 2; 5+ letters: bold `ceil(length × ratio)`. | T2 |
+| R11 | `ratio` defaults to 0.5 and the user can change it in the settings. | T2, T8 |
+| R12 | C# / .NET 8 (see Q1), WPF, one self-contained `.exe` from `dotnet publish`. | T1, T12 |
+| R13 | Per-monitor DPI awareness v2: the overlay lines up at 100%, 125%, 150% and higher, also on multi-monitor setups. | T1, T4, T6 |
+| R14 | If another program uses the hotkey, show a clear message. | T7, T8 |
+| R15 | Font: Segoe UI by default, configurable. | T2, T8 |
+| R16 | Under 1 second from hotkey to overlay on a 1440p screen. | T4, T6, T7 |
+| R17 | 100% local: no network calls, no telemetry, screenshots never saved to disk. | T2 (guard test), all |
+| R18 | Tray menu: Enable/Disable, Settings, Exit. | T7, T8 |
+| R19 | Settings as JSON in `%AppData%`: hotkey, bold ratio, font, OCR language, scope, start with Windows. | T2, T8 |
+| R20 | Nice to have: live mode. A second hotkey re-captures and redraws about every 500 ms. The overlay is click-through (`WS_EX_TRANSPARENT`) and excluded from capture (`WDA_EXCLUDEFROMCAPTURE`). | T10 |
+| R21 | Nice to have: a dim/"focus" option that darkens the parts of the screen without text. | T11 |
+| R22 | Done when: the overlay lines up with the original text within a few pixels at 100% and 150%. | T6 (self-test), manual |
+| R23 | Done when: dark-mode and light-mode text both render in the correct colours. | T3, T5, T6 |
+| R24 | Done when: Esc, a click or the hotkey closes the overlay at once. | T7 |
+| R25 | Done when: a README explains how to build, run, change the hotkey and uninstall. | T12 |
+
+## Decisions
+
+- **D1 Stack.** C# 12, WPF, `net8.0` for the platform-neutral core and `net8.0-windows10.0.19041.0` for the
+  app (this TFM gives the WinRT projection for `Windows.Media.Ocr`). The TFMs live only in
+  `Directory.Build.props`, so a change of .NET version is one edit there (see Q1).
+- **D2 Core and app split.** All logic that does not need Windows lives in `TurboBionica.Core` (bolding rule,
+  settings, hotkey text, pixel geometry, colour sampling, OCR tiling, layout fitting). Agent Manager's check
+  runs in a Linux container, so only Core tests run there. The app and its Windows tests compile there too
+  (`EnableWindowsTargeting`), and run on Windows.
+- **D3 Physical pixels everywhere.** The process is PerMonitorV2-aware. Cursor, monitor, window, capture, OCR
+  boxes and the overlay window all use physical pixels. The overlay is rendered into a bitmap at physical size
+  and shown 1:1 in a layered Win32 popup (`UpdateLayeredWindow`). This removes WPF DIP scaling from the
+  overlay path, so alignment does not depend on the scale factor.
+- **D4 One overlay window type.** The overlay is always topmost, non-activating, click-through and excluded
+  from capture. Low-level mouse and keyboard hooks and a foreground WinEvent hook detect the close triggers.
+  A click or a scroll closes the overlay and still reaches the app below; Esc closes it and is swallowed.
+  Any other non-modifier key also closes it, because typing or arrow keys change the content.
+- **D5 Font fit.** Per OCR line: one font size and one baseline, fitted from the OCR word boxes and the ink
+  metrics of the recognised text in the chosen font. Per word: a horizontal scale so the redrawn (bold) word
+  fills its original box. Words without letters (numbers, punctuation) and words with unreliable colours are
+  not redrawn, so the original stays visible.
+- **D6 OCR speed.** One OCR engine per language, created and warmed up at startup. Images larger than
+  `OcrEngine.MaxImageDimension` are split into overlapping tiles and merged. Each stage is timed; the tray
+  tooltip shows the last total time.
+- **D7 Tray icon.** WinForms `NotifyIcon` inside the WPF app (no extra NuGet package).
+- **D8 Packages.** The only NuGet packages are the test packages (xunit, xunit.runner.visualstudio,
+  Microsoft.NET.Test.Sdk), pinned in `Directory.Packages.props`. The check image pre-loads them, because the
+  check has no network. A new package needs a new image, so it needs the manager's approval.
+- **D9 Release.** `scripts/release/package.ps1` runs on Windows with the .NET SDK on the PC (SDK 10.0.203
+  builds `net8.0`). It runs the tests, publishes one self-contained single-file `TurboBionica.exe`
+  (win-x64), runs `TurboBionica.exe --self-test`, and zips it into `release-artifacts/`.
+- **D10 Settings.** `%AppData%\TurboBionica\settings.json`, camelCase, enums as strings. Live hotkey default:
+  Ctrl+Alt+Shift+B. Errors (never screen text) go to `%AppData%\TurboBionica\errors.log` (max 256 KB).
+
+## Open question
+
+- **Q1 .NET version.** The brief asks for .NET 8. Microsoft support for .NET 8 ended on 2026-11-10 (no more
+  security fixes). .NET 10 is the current LTS (support until November 2028) and its SDK is on the PC. The
+  manager asked the user. Until the user answers, the plan uses .NET 8. A change is one devops task:
+  the TFM properties, `global.json` and the check image base.
+
+## Architecture
+
+```
+Ctrl+Alt+B ─► HotkeyService (WM_HOTKEY) ─► OverlayController.Toggle()
+   1. CaptureRegion.Choose(scope, monitor under cursor, foreground window)      [Core]
+   2. ScreenCapture.Capture(rect)  → PixelBuffer (BGRA, physical px, memory only) [App]
+   3. OcrService.RecognizeAsync    → OcrPage (lines → words → PixelRect)          [App, Core tiling]
+   4. OverlayLayout.Build(page, pixels, options, WpfTextMeasurer) → OverlayScene  [Core]
+        BoldSplitter (R10) · ColorSampler (R5, R6) · font size/baseline fit (D5)
+   5. OverlayRenderer.Render(scene, style) → Pbgra32 bitmap at physical size     [App, WPF]
+   6. OverlayWindow.Show(rect, bitmap): layered, topmost, click-through, no-activate,
+        WDA_EXCLUDEFROMCAPTURE                                                    [App]
+   7. DismissWatcher: LL mouse/keyboard hooks + foreground WinEvent → close       [App]
+Live mode (T10): LiveModeLoop repeats 2–6 about every 500 ms; FrameSignature skips unchanged frames.
+```
+
+- **Threads.** The WPF dispatcher thread owns the hotkey window, the hooks, the tray icon and the overlay
+  window. OCR runs on WinRT async calls. Layout is pure and can run on any thread. Text measurement and
+  rendering use WPF objects: they run on an STA thread, and shared Freezables are frozen.
+- **Tray and settings.** `TrayIcon` (Enable/Disable, Settings…, Live mode, Exit). `SettingsWindow` edits
+  `AppSettings`, saves through `SettingsStore` and applies the hotkeys and the autostart entry.
+- **Command line.** No argument: tray app. `--autostart`: tray app, quiet. `--version`. `--self-test
+  [--report <file>]`: synthetic pages through the full pipeline, no window, no capture, exit code 0 on pass.
+  `--uninstall`: removes the autostart entry and the settings folder.
+
+## Tech stack
+
+- .NET 8 SDK (Docker check image) / .NET SDK 10.0.203 (this PC; `global.json` rolls forward), C# 12.
+- WPF for text measurement, rendering and the settings window; WinForms only for `NotifyIcon`.
+- Win32 through P/Invoke: `RegisterHotKey`, `SetWindowsHookEx` (LL hooks), `SetWinEventHook`, `BitBlt`,
+  `UpdateLayeredWindow`, `SetWindowDisplayAffinity`, `GetDpiForMonitor`, `DwmGetWindowAttribute`.
+- `Windows.Media.Ocr` and `Windows.Graphics.Imaging.SoftwareBitmap` through the CsWinRT projection.
+- System.Text.Json for settings. xunit 2 for tests.
+- Docker (Linux, `mcr.microsoft.com/dotnet/sdk`) for Agent Manager's offline check.
+
+## Directory layout
+
+```
+TurboBionica.sln  global.json  Directory.Build.props  Directory.Packages.props  nuget.config
+.gitattributes  .gitignore  AGENTS.md  CLAUDE.md  README.md
+docker/check.Dockerfile                 check image (tools only, no source)
+scripts/ci/check.sh                     THE build-and-test command
+scripts/ci/check-in-docker.sh           runs check.sh in the check image, offline, as user 1000
+scripts/release/package.ps1             release zip → release-artifacts/ (git-ignored)
+scripts/tools/make-icons.ps1            icon-source.png → .ico files
+src/TurboBionica.Core/                  net8.0, no Windows APIs
+  Bolding/   BoldSplitter, WordSplit
+  Hotkeys/   HotkeyGesture
+  Settings/  AppSettings, CaptureScope, SettingsStore
+  Geometry/  PixelRect
+  Imaging/   Rgb, PixelBuffer, ColorSampler, FrameSignature
+  Ocr/       OcrWordBox, OcrLineBox, OcrPage, OcrTiling
+  Layout/    ITextMeasurer, InkMetrics, LayoutOptions, OverlayLayout, OverlayScene, CaptureRegion, DimMask
+src/TurboBionica.App/                   WinExe TurboBionica.exe, net8.0-windows10.0.19041.0
+  Program.cs  App.xaml(.cs)  app.manifest
+  Interop/      Native.Capture.cs, Native.Window.cs, Native.Input.cs (one partial class per area)
+  Capture/      ScreenCapture, MonitorInfo
+  Ocr/          OcrService
+  Overlay/      WpfTextMeasurer, OverlayStyle, OverlayRenderer, OverlayWindow, DismissWatcher,
+                OverlayController, LiveModeLoop
+  Hotkeys/      HotkeyService
+  Tray/         TrayIcon
+  Settings/     SettingsWindow
+  Startup/      SingleInstance, AutoStart, Uninstaller
+  Diagnostics/  SyntheticPage, SelfTest, ErrorLog
+  Assets/       TurboBionica.ico, TurboBionica-disabled.ico, icon-source.png
+tests/TurboBionica.Core.Tests/          net8.0 xunit: runs everywhere, also in Agent Manager's check
+tests/TurboBionica.Windows.Tests/       Windows TFM xunit: runs on Windows only
+docs/PLAN.md  docs/MANUAL-TESTS.md  docs/brief/
+```
+
+## Coding conventions (summary; details in AGENTS.md)
+
+- File-scoped namespaces `TurboBionica.<Folder>`; nullable on; warnings are errors; `sealed` classes and
+  `record` types for data; short methods; comments say why.
+- Core is pure and deterministic. It has no Windows, WPF or System.Drawing references.
+- Coordinates are physical pixels (`PixelRect`, int, right/bottom exclusive). DIPs only inside WPF windows.
+- User-facing text is plain English for a non-technical user.
+- No networking APIs, no image files written, no recognised text in logs.
+
+## Commands
+
+| What | Command |
+|------|---------|
+| Install | Windows: .NET SDK 8 or newer (the PC has 10.0.203) and Git Bash. Docker only for `check-in-docker.sh`. |
+| Build and test (THE command) | `bash scripts/ci/check.sh` |
+| Same check as Agent Manager (Linux, offline) | `bash scripts/ci/check-in-docker.sh` |
+| Run from source | `dotnet run --project src/TurboBionica.App` |
+| Self-test | `dotnet run --project src/TurboBionica.App -- --self-test` |
+| Release zip | `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1` |
+
+## Tasks
+
+| ID | Title | Role | Team | Depends on |
+|----|-------|------|------|------------|
+| T1 | Check setup and solution scaffold | devops | claude | – |
+| T2 | Bolding rule, hotkey text, settings store, privacy guard | core | chatgpt | T1 |
+| T3 | Pixel geometry, colour sampling, OCR tiling | core | claude | T1 |
+| T4 | Screen capture and Windows OCR service | desktop | chatgpt | T3 |
+| T5 | Overlay layout: font fit, colours, covers, capture region | core | claude | T2, T3 |
+| T6 | Overlay renderer, overlay window, self-test | desktop | claude | T4, T5 |
+| T7 | Hotkeys, overlay controller, close triggers, tray: working v1 | desktop | claude | T2, T6 |
+| T8 | Settings window, start with Windows, uninstall | desktop | chatgpt | T7 |
+| T9 | App icon and tray icons | desktop | chatgpt | T8 |
+| T10 | Live mode | desktop | claude | T7 |
+| T11 | Dim/focus option | desktop | chatgpt | T6 |
+| T12 | Release package and README | devops | claude | T8, T9, T10, T11 |

@@ -187,3 +187,28 @@ docs/PLAN.md  docs/MANUAL-TESTS.md  docs/brief/
 | T10 | Live mode | desktop | claude | T7 |
 | T11 | Dim/focus option | desktop | chatgpt | T6 |
 | T12 | Release package and README | devops | claude | T8, T9, T10, T11 |
+
+## Notes for later tasks
+
+Reviews find risks that later tasks must handle. These notes add to the task texts. If a note and a task
+text do not agree, do what the note says.
+
+- **T4: words at tile edges (T3 review).** Windows OCR can give a slightly different box for the same word in
+  two tiles. A word whose centre is within about 1 px of a tile's Core edge can then appear two times or not
+  at all.
+  - Keep a word from a tile when its centre is inside the Core grown by 2 px. Then remove duplicates: two
+    words with the same text and boxes with IoU > 0.5 are one word.
+  - Put this logic in Core (`TurboSkimmer.Ocr`, next to `OcrTiling.Merge`), with Core tests for a word on a
+    Core edge, 1 px inside and 1 px outside.
+  - Use an overlap that is wider than the widest expected word. 512 px still gives 2 tiles on a 4K screen.
+  - Add a Windows test: a `SyntheticPage` that needs 2 tiles and has words across the tile edge. Each word
+    must appear exactly one time.
+- **T6: text colour of thin text (T3 review).** If the strokes are 1 to 1.5 px wide at sub-pixel positions,
+  no pixel has the full text colour. T3 measured errors up to 110 per channel with `ColorSampler`
+  (mean of the farthest 15%). Strokes of 2 px or more give at most 5.
+  - Add a colour check to the self-test. Render real WPF text at 100% and 150% scale, dark on light and light
+    on dark, and sample each word with `ColorSampler`.
+  - Target: for at least 95% of the words, the text colour error is at most 40 per channel. Report the
+    measured errors per scale.
+  - If the target fails, tune `ColorSampler.ForegroundPercent`, or use the peak of the far distance bins. Keep
+    the T3 Core tests green and add Core tests for the change.

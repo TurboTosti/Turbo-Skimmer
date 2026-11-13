@@ -3,6 +3,7 @@
 Turbo Skimmer is a Windows 11 tray app. A global hotkey captures the screen, runs Windows OCR, and shows an
 overlay that redraws every word with a bold start. Plan, requirements and decisions: `docs/PLAN.md`.
 Brief: `docs/brief/bold-reader-prompt.md`.
+Before you start a task, read "Notes for later tasks" at the end of `docs/PLAN.md`. Notes there add to task texts.
 
 ## Name
 

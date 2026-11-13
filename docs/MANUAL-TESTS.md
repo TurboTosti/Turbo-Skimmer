@@ -23,7 +23,7 @@ what you should see.
 - T4: Optional language check. In Windows Settings > Time & language > Language & region, look at your languages. Turbo Skimmer can read text in a language from this list only if Windows has text recognition for it. Most languages include it. If Turbo Skimmer later says that it cannot read text, its message names the language and the command that adds it.
 
 ## T5 Overlay layout
-(no items yet)
+- T5: No manual check. T5 adds only Core logic (the font size, baseline and width fit of each redrawn word, the cover rectangles, the word colours and the capture region) and no feature you can see yet. Automated tests in `TurboSkimmer.Core.Tests` cover it. You see its effect later when the overlay lines up with the text (T6, T7) and when the "active window only" scope captures only the window (T7, T8).
 
 ## T6 Overlay renderer, overlay window, self-test
 (no items yet)

@@ -66,9 +66,29 @@ internal static class OverlayRenderer
     /// <see cref="OverlayStyle.DimEnabled"/> is true. T11 adds the drawing; until then it draws nothing.</summary>
     private static void DrawDimLayer(DrawingContext context, OverlayScene scene, OverlayStyle style)
     {
-        _ = context;
-        _ = scene;
-        _ = style;
+        if (!style.DimEnabled)
+        {
+            return;
+        }
+
+        var regions = DimMask.TextRegions(scene);
+        if (regions.Count == 0)
+        {
+            return;
+        }
+
+        // Regions do not overlap, so even-odd fill excludes each one from the scene.
+        var mask = new GeometryGroup { FillRule = FillRule.EvenOdd };
+        mask.Children.Add(new RectangleGeometry(new Rect(0, 0, scene.Width, scene.Height)));
+        foreach (var region in regions)
+        {
+            mask.Children.Add(new RectangleGeometry(new Rect(region.X, region.Y, region.Width, region.Height)));
+        }
+
+        mask.Freeze();
+        var brush = new SolidColorBrush(Colors.Black) { Opacity = style.DimOpacity };
+        brush.Freeze();
+        context.DrawGeometry(brush, null, mask);
     }
 
     /// <summary>Fills every cover first, so no cover hides a redrawn word of a neighbour. Covers are whole

@@ -239,3 +239,13 @@ text do not agree, do what the note says.
 - **T10: a cancelled OCR call still blocks (T4 review).** After you cancel `RecognizeAsync`, the next call
   waits until the running engine call ends. Live mode keeps at most one OCR call in flight. Do not cancel and
   start again for each new frame: skip frames while a call runs, and drop a result whose frame is old.
+- **T5, T6: font size fit with whole-pixel boxes (T5 review).** The T5 limit "font size within 0.5 px" holds only
+  for boxes exactly on the ink edges. With whole-pixel OCR boxes, the size can be up to about 1 px off (T5
+  measured 0.97 px). The baseline stays within 0.4 px and the redrawn ink edges within 0.56 px. These visible
+  numbers count, so the manager accepts this limit. Do not add a sub-pixel fit now.
+  - T6: calibrate the box padding with the self-test. T4 measured OCR box minus ink as: left 0..+1, top 0..+1,
+    right -1..+1, bottom -1..0. Start with `BoxPaddingPx` about 0.5.
+  - If one side has a bias above 0.3 px after calibration, T6 may change `OverlayLayout` to use a padding per
+    side. Keep the T5 Core tests green and add Core tests for the change.
+  - The self-test limits do not change: at least 90% of the words matched, median offset at most 1.5 px,
+    95th percentile at most 3 px. Report the measured size, baseline and edge errors.

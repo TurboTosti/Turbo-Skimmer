@@ -249,3 +249,9 @@ text do not agree, do what the note says.
     side. Keep the T5 Core tests green and add Core tests for the change.
   - The self-test limits do not change: at least 90% of the words matched, median offset at most 1.5 px,
     95th percentile at most 3 px. Report the measured size, baseline and edge errors.
+- **T11: two cleanups from the T6 review.** T11 uses `DimEnabled` and `DimOpacity` from `OverlayStyle.From(AppSettings)`.
+  - Add a Windows test for `OverlayStyle.From`. Invalid values (an empty font, a `DimOpacity` out of range)
+    must become their defaults.
+  - In `src/TurboSkimmer.App/Diagnostics/SelfTest.cs`, the summary and remarks of `OverlayPixels.CoverError`
+    are above `StrongestInk`. Move them to `CoverError`, so each member has one summary. If T11 does not
+    change `SelfTest.cs`, T12 does this.

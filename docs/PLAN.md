@@ -212,3 +212,16 @@ text do not agree, do what the note says.
     measured errors per scale.
   - If the target fails, tune `ColorSampler.ForegroundPercent`, or use the peak of the far distance bins. Keep
     the T3 Core tests green and add Core tests for the change.
+- **All tasks: the bolding rule (T2 review).** R10 and the brief have priority over examples in task texts.
+  The T2 task text gives `'e-mail' -> 'e-m'|'ail'`. This is wrong. 'e-mail' has 5 letters, so the default
+  ratio 0.5 gives `ceil(2.5)` = 3 letters: `'e-ma'|'il'`. Use `BoldSplitter` from T2. Do not write a second rule.
+- **T7, T8: do not save over settings that Load could not read (T2 review).** If `settings.json` is locked for
+  a moment (for example by antivirus), Load gives the defaults, and the `.bad` copy can also fail. A later Save
+  then replaces the user's settings with the defaults.
+  - T7 (`SettingsService`): if Load cannot open the file, try again one time after about 250 ms.
+  - If it still fails, use the defaults in memory, log the error, and do not save over the file in this session.
+    Save again only after a Load reads the file, or after Load moved a corrupt file to `.bad`.
+  - If `SettingsStore` does not tell the caller what happened, add a load result in Core (for example
+    `Loaded`, `Missing`, `Recovered`, `Unreadable`), with Core tests for each case.
+  - T8 (settings window): if the settings were unreadable at start, tell the user in plain English before a
+    save replaces them, and let the user cancel.

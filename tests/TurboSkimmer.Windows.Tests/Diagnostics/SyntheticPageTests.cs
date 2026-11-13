@@ -65,6 +65,32 @@ public sealed class SyntheticPageTests
         }
     }
 
+    [Theory]
+    [InlineData(16)]
+    [InlineData(25)]
+    public void Render_Words_HaveWholePixelBaselinesAndExactInkInsideTheInkBox(double size)
+    {
+        SyntheticPageResult page = Render(new SyntheticPageOptions(500, 200) { FontSizePx = size });
+
+        Assert.NotEmpty(page.Words);
+        foreach (SyntheticWord word in page.Words)
+        {
+            Assert.Equal(Math.Round(word.BaselineY), word.BaselineY);
+            Assert.True(word.InkBounds.Left >= word.InkBox.X && word.InkBounds.Right <= word.InkBox.Right);
+            Assert.True(word.InkBounds.Top >= word.InkBox.Y && word.InkBounds.Bottom <= word.InkBox.Bottom);
+            // Letters stand on the baseline: the ink starts above it and ends at most a descender below it.
+            Assert.True(word.InkBounds.Top < word.BaselineY);
+            Assert.True(word.InkBounds.Bottom <= word.BaselineY + (0.3 * size));
+        }
+    }
+
+    [Fact]
+    public void ThemeColors_GiveTheColoursOfThePages()
+    {
+        Assert.Equal((LightBackground, LightText), SyntheticPage.ThemeColors(SyntheticTheme.Light));
+        Assert.Equal((DarkBackground, DarkText), SyntheticPage.ThemeColors(SyntheticTheme.Dark));
+    }
+
     [Fact]
     public void Render_Margins_KeepEveryWordInside()
     {

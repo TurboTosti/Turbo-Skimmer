@@ -26,7 +26,9 @@ what you should see.
 - T5: No manual check. T5 adds only Core logic (the font size, baseline and width fit of each redrawn word, the cover rectangles, the word colours and the capture region) and no feature you can see yet. Automated tests in `TurboSkimmer.Core.Tests` cover it. You see its effect later when the overlay lines up with the text (T6, T7) and when the "active window only" scope captures only the window (T7, T8).
 
 ## T6 Overlay renderer, overlay window, self-test
-(no items yet)
+- T6: Open a command prompt or PowerShell in the repository folder. Run `dotnet run --project src/TurboSkimmer.App -c Release -- --self-test`. After about 10 to 20 seconds it prints a report. The last line is `Result: PASS`. Under "Measurements" you see the OCR, layout and render times for light and dark pages at 100% and 150% sizes, and a "Speed" line for a 2560x1440 page with a total under 2000 ms (about 650 ms on the development PC). Under "Checks" every line starts with `PASS`. No window opens and no file is saved.
+- T6: In PowerShell, run `(Start-Process -Wait -PassThru -FilePath src\TurboSkimmer.App\bin\Release\net10.0-windows10.0.19041.0\TurboSkimmer.exe -ArgumentList '--self-test','--report',"$env:TEMP\turbo-skimmer-self-test.txt").ExitCode`. It shows `0`. Open `%TEMP%\turbo-skimmer-self-test.txt`: it holds the same report, with `Result: PASS` at the end. Delete the file afterwards.
+- T6: No overlay is visible yet. T6 adds the overlay window and the drawing; T7 connects them to the hotkey.
 
 ## T7 Hotkeys, overlay controller, close triggers, tray
 (no items yet)

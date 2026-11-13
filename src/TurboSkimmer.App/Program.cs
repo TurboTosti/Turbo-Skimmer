@@ -1,3 +1,5 @@
+using System.IO;
+using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Interop;
 using Forms = System.Windows.Forms;
 
@@ -17,6 +19,11 @@ internal static class Program
             return PrintVersion();
         }
 
+        if (args.Length > 0 && args[0] == "--self-test")
+        {
+            return RunSelfTest(args);
+        }
+
         return RunTrayApp();
     }
 
@@ -27,6 +34,62 @@ internal static class Program
         Native.AttachConsole(Native.AttachParentProcess);
         Console.WriteLine(ProductInfo.Version);
         return 0;
+    }
+
+    /// <summary>
+    /// <c>--self-test [--report &lt;file&gt;]</c>: synthetic pages through the full overlay pipeline, without a
+    /// window and without a screen capture. Prints the report, writes it to the file if one is given, and returns
+    /// 0 on pass, 1 on fail and 2 when Windows has no OCR language.
+    /// </summary>
+    /// <remarks>Main is [STAThread], so the self-test runs on an STA thread, as WPF text and rendering need.</remarks>
+    private static int RunSelfTest(string[] args)
+    {
+        Native.AttachConsole(Native.AttachParentProcess);
+        if (!TryReadReportPath(args, out string? reportPath, out string? error))
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+
+        SelfTestReport report = SelfTest.Run();
+        string text = report.ToText();
+        Console.WriteLine(text);
+        if (reportPath is null)
+        {
+            return report.ExitCode;
+        }
+
+        try
+        {
+            File.WriteAllText(reportPath, text);
+            return report.ExitCode;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Console.Error.WriteLine($"Turbo Skimmer could not write the report to \"{reportPath}\": {exception.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>Reads the arguments after <c>--self-test</c>: nothing, or <c>--report</c> and a file path.</summary>
+    internal static bool TryReadReportPath(string[] args, out string? reportPath, out string? error)
+    {
+        reportPath = null;
+        error = null;
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (args[i] == "--report" && i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1]))
+            {
+                reportPath = args[++i];
+            }
+            else
+            {
+                error = $"Unknown or incomplete argument \"{args[i]}\". Use: TurboSkimmer.exe --self-test [--report <file>]";
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static int RunTrayApp()

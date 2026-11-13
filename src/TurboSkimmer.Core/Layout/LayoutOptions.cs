@@ -3,8 +3,9 @@ using TurboSkimmer.Settings;
 
 namespace TurboSkimmer.Layout;
 
-/// <summary>The settings of <see cref="OverlayLayout.Build"/> (D5). The defaults suit Windows OCR boxes; T6
-/// calibrates <see cref="BoxPaddingPx"/> from real OCR boxes.</summary>
+/// <summary>The settings of <see cref="OverlayLayout.Build"/> (D5).</summary>
+/// <remarks><see cref="Default"/> has no box padding: OCR boxes exactly on the ink. The app uses
+/// <see cref="FromSettings"/>, which adds <see cref="WindowsOcrBoxPaddingPx"/>, calibrated with Windows OCR.</remarks>
 public sealed record LayoutOptions
 {
     /// <summary>The default smallest font size in pixels.</summary>
@@ -24,6 +25,18 @@ public sealed record LayoutOptions
 
     /// <summary>The largest <see cref="CoverPaddingRatio"/>: a cover padding of one font size is already far too much.</summary>
     public const double MaxCoverPaddingRatio = 1.0;
+
+    /// <summary>The <see cref="BoxPaddingPx"/> for Windows OCR boxes, calibrated by the T6 self-test.</summary>
+    /// <remarks>
+    /// <para>Measured on WPF text, Segoe UI, 14-20 px and 21-30 px, light and dark (6446 words): a Windows OCR
+    /// box is larger than the glyph outlines by +0.33 px left and +0.36 px right (anti-aliasing spreads the ink
+    /// sideways), +0.02 px (100%) to +0.39 px (150%) on top, and -0.15 px at the bottom.</para>
+    /// <para>One value for all sides cannot fit the sides and the height at the same time. 0.08 keeps every side
+    /// within 0.30 px of the real ink on average, and the fitted baseline within 0.5 px, so the renderer snaps
+    /// it to the real baseline for every word. From 0.2 px the snapped baseline is often 1 px off, and the font
+    /// size gets about 1 px too small.</para>
+    /// </remarks>
+    public const double WindowsOcrBoxPaddingPx = 0.08;
 
     /// <summary>The options with every default value.</summary>
     public static LayoutOptions Default { get; } = new();
@@ -56,11 +69,17 @@ public sealed record LayoutOptions
     /// the OCR boxes are larger than the ink, negative when they are smaller. Any finite value.</summary>
     public double BoxPaddingPx { get; init; }
 
-    /// <summary>Options with the bold ratio and the font of the user's settings, and defaults for the rest.</summary>
+    /// <summary>The options of the app: the bold ratio and the font of the user's settings, the box padding of
+    /// Windows OCR (<see cref="WindowsOcrBoxPaddingPx"/>), and defaults for the rest.</summary>
     public static LayoutOptions FromSettings(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return new LayoutOptions { BoldRatio = settings.BoldRatio, FontFamily = settings.FontFamily };
+        return new LayoutOptions
+        {
+            BoldRatio = settings.BoldRatio,
+            FontFamily = settings.FontFamily,
+            BoxPaddingPx = WindowsOcrBoxPaddingPx,
+        };
     }
 
     /// <summary>Throws when a value is not a number, out of range, or the minimum is above the maximum.</summary>

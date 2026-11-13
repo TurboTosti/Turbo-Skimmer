@@ -256,6 +256,129 @@ public sealed class OcrTilingTests
         Assert.Equal(Sorted(words), Sorted(merged.Lines.SelectMany(line => line.Words)));
     }
 
+    // The left Core ends at 1920 (exclusive). A 40 px word has its centre at x + 20. Each tile gives the word a
+    // slightly different box, as Windows OCR does. "left"/"right" says which copy the merge keeps.
+    [Theory]
+    [InlineData(1919, 1920, "left")] // each centre 1 px inside its own Core: both tiles own it
+    [InlineData(1920, 1919, "left")] // each centre on the other side of the Core edge: no tile owns it strictly
+    [InlineData(1921, 1918, "left")] // each centre 2 px outside its own Core
+    [InlineData(1919, 1919, "left")] // left owns it; right sees it 1 px outside its Core
+    [InlineData(1920, 1920, "right")] // centre on the Core edge: right owns it; left sees it 1 px outside
+    [InlineData(1921, 1921, "right")] // 1 px inside the right Core
+    [InlineData(1922, 1920, "right")] // left sees it 3 px outside its Core: only the right copy counts
+    [InlineData(1917, 1917, "left")] // right sees it 3 px outside its Core: only the left copy counts
+    public void Merge_WordNearCoreEdgeWithDifferentBoxesPerTile_AppearsExactlyOnce(int leftCentre, int rightCentre, string kept)
+    {
+        (OcrTile left, OcrTile right) = TwoTiles();
+        var leftBox = new PixelRect(leftCentre - 20, 500, 40, 20);
+        var rightBox = new PixelRect(rightCentre - 20, 501, 40, 20);
+
+        OcrPage merged = OcrTiling.Merge(3840, 2160,
+        [
+            (left, PageInTile(left, Word("seam", leftBox))),
+            (right, PageInTile(right, Word("seam", rightBox))),
+        ]);
+
+        OcrWordBox word = Assert.Single(merged.Lines.SelectMany(line => line.Words));
+        Assert.Equal("seam", word.Text);
+        Assert.Equal(kept == "left" ? leftBox : rightBox, word.Bounds);
+    }
+
+    [Theory]
+    [InlineData(1910, 2)] // IoU 20 / 40 = 0.5: not above the limit, so two words
+    [InlineData(1908, 1)] // IoU 22 / 38 = 0.58: one word
+    [InlineData(1905, 1)] // IoU 25 / 35 = 0.71: one word
+    public void Merge_SameTextFromTwoTiles_IsOneWordOnlyAboveTheIouLimit(int rightX, int expectedWords)
+    {
+        (OcrTile left, OcrTile right) = TwoTiles();
+
+        OcrPage merged = OcrTiling.Merge(3840, 2160,
+        [
+            (left, PageInTile(left, Word("on", 1900, 500, 30, 20))),
+            (right, PageInTile(right, Word("on", rightX, 500, 30, 20))),
+        ]);
+
+        Assert.Equal(expectedWords, merged.WordCount);
+    }
+
+    [Fact]
+    public void Merge_DifferentTextWithTheSameBox_KeepsBoth()
+    {
+        // The rule needs the same text. OCR that reads a word differently in two tiles gives two words.
+        (OcrTile left, OcrTile right) = TwoTiles();
+        var box = new PixelRect(1900, 500, 40, 20);
+
+        OcrPage merged = OcrTiling.Merge(3840, 2160,
+        [
+            (left, PageInTile(left, Word("cart", box))),
+            (right, PageInTile(right, Word("cat", box))),
+        ]);
+
+        Assert.Equal(["cart", "cat"], merged.Lines.SelectMany(line => line.Words).Select(word => word.Text));
+    }
+
+    [Fact]
+    public void Merge_SameTextTwiceInOneTile_KeepsBoth()
+    {
+        (OcrTile left, _) = TwoTiles();
+        var box = new PixelRect(100, 100, 40, 20);
+
+        OcrPage merged = OcrTiling.Merge(3840, 2160, [(left, PageInTile(left, Word("the", box), Word("the", box)))]);
+
+        Assert.Equal(2, merged.WordCount);
+    }
+
+    [Fact]
+    public void Merge_DuplicateRemoved_LeavesTheOtherWordsOfItsLine()
+    {
+        (OcrTile left, OcrTile right) = TwoTiles();
+        OcrWordBox before = Word("before", 1850, 500, 60, 20);
+        OcrWordBox seam = Word("seam", 1899, 500, 40, 20); // centre 1919: left owns it
+        OcrWordBox after = Word("after", 1945, 500, 50, 20);
+
+        OcrPage merged = OcrTiling.Merge(3840, 2160,
+        [
+            (left, PageInTile(left, before, seam, after)),
+            (right, PageInTile(right, before, seam, after)),
+        ]);
+
+        Assert.Equal(new[] { "before seam", "after" }, merged.Lines.Select(line => line.Text));
+    }
+
+    [Theory]
+    [InlineData(3840, 2160, 2600, 128, 11)]
+    [InlineData(3840, 2160, 1000, 128, 12)]
+    [InlineData(5000, 3000, 800, 200, 13)]
+    [InlineData(3000, 1400, 2000, 512, 14)]
+    public void Merge_SimulatedOcrWithBoxesOff1PxPerTile_GivesEveryWordExactlyOnce(int width, int height, int max, int overlap, int seed)
+    {
+        // Each tile moves each box by -1, 0 or +1 px in x and y, like small OCR differences between tiles.
+        List<OcrWordBox> words = RandomWords(width, height, maxWordWidth: Math.Min(100, overlap - 1), seed);
+        IReadOnlyList<OcrTile> tiles = OcrTiling.Plan(width, height, max, overlap);
+        var random = new Random(seed);
+        var results = tiles.Select(tile => (tile, SimulateOcr(tile, [.. words.Select(word => Jitter(word, random))]))).ToList();
+
+        OcrPage merged = OcrTiling.Merge(width, height, results);
+
+        Assert.True(tiles.Count > 1);
+        Assert.Equal(words.Select(word => word.Text).Order(StringComparer.Ordinal),
+            merged.Lines.SelectMany(line => line.Words).Select(word => word.Text).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 10, 10, 0, 0, 10, 10, 1.0)]
+    [InlineData(0, 0, 10, 10, 10, 0, 10, 10, 0.0)]
+    [InlineData(0, 0, 10, 10, 5, 0, 10, 10, 50.0 / 150.0)]
+    [InlineData(0, 0, 10, 10, 0, 0, 5, 10, 0.5)]
+    [InlineData(0, 0, 0, 0, 0, 0, 0, 0, 0.0)]
+    public void IntersectionOverUnion_Boxes_GivesSharedAreaOverCoveredArea(
+        int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh, double expected)
+    {
+        double iou = OcrTiling.IntersectionOverUnion(new PixelRect(ax, ay, aw, ah), new PixelRect(bx, by, bw, bh));
+
+        Assert.Equal(expected, iou, 9);
+    }
+
     [Fact]
     public void Merge_NullArguments_Throw()
     {
@@ -278,6 +401,9 @@ public sealed class OcrTilingTests
     private static OcrLineBox Line(params OcrWordBox[] words) => new(words);
 
     private static PixelRect Local(OcrTile tile, PixelRect imageRect) => imageRect.Offset(-tile.Rect.X, -tile.Rect.Y);
+
+    private static OcrWordBox Jitter(OcrWordBox word, Random random) =>
+        word with { Bounds = word.Bounds.Offset(random.Next(-1, 2), random.Next(-1, 2)) };
 
     /// <summary>A tile page with one line: the given image-coordinate words moved into tile coordinates.</summary>
     private static OcrPage PageInTile(OcrTile tile, params OcrWordBox[] imageWords) =>

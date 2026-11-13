@@ -46,6 +46,7 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
         BuildMenu();
         _icon = new Forms.NotifyIcon { ContextMenuStrip = _menu };
         _icon.BalloonTipClicked += OnBalloonClicked;
+        ConnectSettingsDoubleClick();
         Update(_state);
         _icon.Visible = visible;
     }
@@ -120,6 +121,7 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
     {
         _icon.Visible = false;
         _icon.BalloonTipClicked -= OnBalloonClicked;
+        _icon.DoubleClick -= OnSettingsClicked;
         _icon.Dispose();
         _menu.Dispose();
     }
@@ -181,6 +183,8 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
     }
 
     private void OnSettingsClicked(object? sender, EventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
+
+    private void ConnectSettingsDoubleClick() => _icon.DoubleClick += OnSettingsClicked;
 
     /// <summary>Exit: raises <see cref="ExitRequested"/>. The app closes the overlay and ends.</summary>
     private void AddExitItem()

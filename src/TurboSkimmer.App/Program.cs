@@ -3,6 +3,7 @@ using System.Windows;
 using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Interop;
 using TurboSkimmer.Startup;
+using TurboSkimmer.Settings;
 
 namespace TurboSkimmer;
 
@@ -24,6 +25,15 @@ internal static class Program
         if (args.Length > 0 && args[0] == "--self-test")
         {
             return RunSelfTest(args);
+        }
+
+        if (args.Length > 0 && args[0] == "--uninstall")
+        {
+            var uninstaller = new Uninstaller(Path.GetDirectoryName(SettingsStore.DefaultPath())!, new AutoStart());
+            UninstallResult result = uninstaller.Run();
+            MessageBox.Show(result.Message, ProductInfo.DisplayName, MessageBoxButton.OK,
+                result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            return result.Success ? 0 : 1;
         }
 
         return RunTrayApp(IsAutostart(args));

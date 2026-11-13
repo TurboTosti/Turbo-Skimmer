@@ -221,19 +221,52 @@ public sealed class AppHostTests : IDisposable
     }
 
     [Fact]
-    public void SettingsItem_BeforeT8_ShowsWhereSettingsJsonIs()
+    public void SettingsItem_RequestedTwice_ReusesTheWindowWithoutShowingIt()
     {
         WriteSettings(new AppSettings { Enabled = false, Hotkey = Key("F13"), LiveHotkey = Key("F14") });
         StaRunner.Run(() =>
         {
             using Rig rig = new(SettingsPath);
+            var windows = new List<SettingsWindow>();
+            rig.Host.PresentSettings = windows.Add;
             rig.Host.Start();
 
             rig.Tray.Item("Settings…").PerformClick();
+            rig.Tray.Item("Settings…").PerformClick();
 
-            string text = rig.Tray.BalloonDetails ?? rig.Tray.LastBalloonText!;
-            Assert.Contains("settings window comes in a later version", text, StringComparison.Ordinal);
-            Assert.Contains(new SettingsStore(SettingsPath).FilePath, text, StringComparison.Ordinal);
+            Assert.Equal(2, windows.Count);
+            Assert.Same(windows[0], windows[1]);
+            Assert.False(windows[0].IsVisible);
+            windows[0].Close();
+            rig.Tray.Item("Settings…").PerformClick();
+            Assert.NotSame(windows[0], windows[2]);
+        });
+    }
+
+    [Fact]
+    public void SettingsItem_WhileLive_StopsLiveModeBeforePresentingSettings()
+    {
+        WriteSettings(new AppSettings { Hotkey = Key("F15"), LiveHotkey = Key("F16") });
+        StaRunner.Run(() =>
+        {
+            using Rig rig = new(SettingsPath);
+            bool presented = false;
+            rig.Host.PresentSettings = window =>
+            {
+                Assert.Equal(OverlayState.Idle, rig.Controller.Controller.State);
+                Assert.False(rig.Controller.Controller.Live.IsRunning);
+                Assert.False(rig.Controller.Surface.IsVisible);
+                Assert.False(rig.Tray.Item("Live mode").Checked);
+                Assert.False(window.IsVisible);
+                presented = true;
+            };
+            rig.Host.Start();
+            rig.Tray.Item("Live mode").PerformClick();
+            Assert.Equal(OverlayState.Live, rig.Controller.Controller.State);
+
+            rig.Tray.Item("Settings…").PerformClick();
+
+            Assert.True(presented);
         });
     }
 

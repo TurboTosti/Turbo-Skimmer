@@ -271,3 +271,7 @@ text do not agree, do what the note says.
 - **T12: Windows evidence for T8 AC6 (T8 review).** No run has passed the 4 T8 registry tests yet. T12 runs
   `bash scripts/ci/check.sh` on Windows outside the sandbox, before `package.ps1`. List the results of these
   4 tests and of the capture test in the report. If one fails, report it; the manager plans a repair task.
+- **T12: live mode limits (T10 review).** T13 makes live mode ignore small animated areas and report repeated
+  capture failures. If T13 is not merged when T12 writes the README, put this limit under "Known limits":
+  "Live mode can keep the overlay hidden on a page with a video, an animation or a blinking cursor."
+  Remove the sentence when T13 is merged.

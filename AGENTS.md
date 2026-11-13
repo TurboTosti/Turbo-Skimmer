@@ -82,6 +82,10 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
   to test `BitBlt`. It checks only the size and the alpha. It never saves, logs or reads the content.
   If the capture fails with "Access is denied" (a sandbox), the test passes and prints
   `SKIPPED: screen capture is not accessible`.
+- A second exception (manager decision, T10 review): `CaptureExclusionTests` (T10) may show one 32x32 window
+  with its own test pattern for less than 300 ms. It captures only that window's area and compares it with
+  the pattern, to prove that the overlay is excluded from capture. Keep this test. Do not add other tests
+  that show windows. If the display is off, the test prints SKIPPED.
 - Tests that register a hotkey use an unusual combination (for example Ctrl+Alt+Shift+F23) and unregister it.
 - Tests never write the real `%AppData%\TurboSkimmer` folder or the real `HKCU\...\Run` key: inject a temp
   folder and a test registry key (`HKCU\Software\TurboSkimmer.Tests\<guid>`), and delete them afterwards.
@@ -139,7 +143,7 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 | `src/TurboSkimmer.Core/Layout/OverlayLayout.cs`, `OverlayScene.cs` | T5, then T6 (calibration). |
 | `src/TurboSkimmer.App/Program.cs` | T1 → T6 (`--self-test`) → T7 (app start) → T8 (`--uninstall`). |
 | `src/TurboSkimmer.App/Tray/TrayIcon.cs` | T7 creates it. T8, T9, T10 each add their part in their own method; do not reformat the file. |
-| `src/TurboSkimmer.App/Overlay/OverlayController.cs` | T7, then T10. |
+| `src/TurboSkimmer.App/Overlay/OverlayController.cs` | T7, then T10, then T13. |
 | `src/TurboSkimmer.App/Overlay/OverlayRenderer.cs` | T6, then T11. |
 | `README.md` | T1 (skeleton), T12 (full text). Others: put README notes in the hand-in report. |
 | `docs/MANUAL-TESTS.md` | Every task, only in its own section. |

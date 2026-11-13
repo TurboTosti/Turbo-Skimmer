@@ -57,7 +57,8 @@ what you should see.
 ## T8 Settings window, start with Windows, uninstall
 - T8: Choose Settings from the tray menu. Double-click the tray icon. Both actions open the same settings window.
 - T8: Minimize Settings and choose Settings again. The existing window returns to the front.
-- T8: Use Tab, Shift+Tab, access keys and a screen reader. Each setting has a label and a plain hint.
+- T8: Enable Dim parts without text, then use Tab from Hotkey. Check this order: Hotkey, Live mode hotkey, Bold ratio, Font, OCR language, the two scope radios, Start with Windows, Dim, Dim strength, Restore defaults, Save, Cancel. Use arrow keys within the scope radio group. Shift+Tab reverses the order. Check access keys and a screen reader. Each setting has a label and a plain hint.
+- T8: At 1920x1080 and 150% scale, open Settings. The title bar and buttons stay visible. Scroll to reach all fields. Repeat at 1366x768 and 100% scale.
 - T8: Select the Hotkey box and press a new combination. Save, then press it in Notepad. The overlay opens without a restart.
 - T8: Select the Live mode hotkey box and press a different combination. Save. The new combination triggers live mode's current behavior.
 - T8: Choose a hotkey that another app uses. Save. A red message appears under that box. The old hotkey still works.

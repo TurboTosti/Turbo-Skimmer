@@ -28,6 +28,9 @@ internal partial class SettingsWindow : Window
         _hotkeys = hotkeys;
         _log = log;
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height;
+        MinHeight = Math.Min(MinHeight, MaxHeight);
+        Height = Math.Min(Height, MaxHeight);
         FontChoice.ItemsSource = Fonts.SystemFontFamilies.Select(f => f.Source)
             .Append(settings.Current.FontFamily).Append(AppSettings.DefaultFontFamily).Distinct(StringComparer.CurrentCultureIgnoreCase)
             .Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -54,8 +57,10 @@ internal partial class SettingsWindow : Window
         MainHotkey.Text = settings.Hotkey;
         LiveHotkey.Text = settings.LiveHotkey;
         Ratio.Value = settings.BoldRatio;
-        FontChoice.SelectedItem = settings.FontFamily;
-        LanguageChoice.SelectedValue = settings.OcrLanguage;
+        FontChoice.SelectedItem = FontChoice.Items.Cast<string>()
+            .FirstOrDefault(font => font.Equals(settings.FontFamily, StringComparison.OrdinalIgnoreCase));
+        LanguageChoice.SelectedItem = LanguageChoice.Items.Cast<OcrLanguageOption>()
+            .FirstOrDefault(language => language.Tag.Equals(settings.OcrLanguage, StringComparison.OrdinalIgnoreCase));
         MonitorScope.IsChecked = settings.Scope == CaptureScope.MonitorUnderMouse;
         WindowScope.IsChecked = settings.Scope == CaptureScope.ActiveWindow;
         StartWithWindows.IsChecked = settings.StartWithWindows;

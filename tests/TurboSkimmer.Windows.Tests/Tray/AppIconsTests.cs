@@ -12,6 +12,39 @@ namespace TurboSkimmer.Windows.Tests.Tray;
 public sealed class AppIconsTests
 {
     [Theory]
+    [InlineData(true, 16)]
+    [InlineData(true, 20)]
+    [InlineData(true, 24)]
+    [InlineData(true, 32)]
+    [InlineData(false, 16)]
+    [InlineData(false, 20)]
+    [InlineData(false, 24)]
+    [InlineData(false, 32)]
+    public void Load_SmallFrame_BothBowlsHaveBrightPixels(bool enabled, int size)
+    {
+        using Icon icon = AppIcons.Load(enabled, new Size(size, size));
+        using Bitmap bitmap = icon.ToBitmap();
+        Color badge = bitmap.GetPixel(size / 6, size / 2);
+        int threshold = enabled ? 200 : badge.R + 80;
+        // The stem is left of the centre. Exclude it and the badge rim.
+        foreach (int half in new[] { 0, 1 })
+        {
+            int count = 0;
+            int startY = half == 0 ? size / 5 : size / 2;
+            int endY = half == 0 ? size / 2 : size * 4 / 5;
+            for (int y = startY; y < endY; y++)
+                for (int x = size / 2; x < size * 4 / 5; x++)
+                {
+                    Color pixel = bitmap.GetPixel(x, y);
+                    if (pixel.A == 255 && pixel.R >= threshold && pixel.G >= threshold && pixel.B >= threshold)
+                        count++;
+                }
+            Assert.True(count >= 2,
+                $"Enabled={enabled}, size={size}, half={half}: {count} bright pixels; threshold={threshold}.");
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Open_Resource_ContainsEveryRequiredSize(bool enabled)

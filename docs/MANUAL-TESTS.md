@@ -82,6 +82,7 @@ what you should see.
 - T9: Set Windows display scaling to 100%, then start Turbo Skimmer. The tray shows a clear white B on an indigo badge.
 - T9: Set Windows display scaling to 150%, then restart Turbo Skimmer. The tray B remains clear and fits the tray.
 - T9: Turn Enabled off in the tray menu. The badge becomes light grey. Turn Enabled on. The indigo badge returns.
+- T9: At 100%, 125% and 150% scaling, check both B bowls with Enabled on and off. Both bowls remain clear.
 - T9: Open the build folder in Explorer. TurboSkimmer.exe shows the indigo B icon in small and large icon views.
 - T9: Open Settings from the tray menu. The title bar shows the indigo B icon.
 

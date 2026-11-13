@@ -186,6 +186,72 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_MissingFile_StatusIsMissingAndSafeToSave()
+    {
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+
+        Assert.Equal(SettingsLoadStatus.Missing, result.Status);
+        Assert.True(result.IsSafeToSave);
+    }
+
+    [Fact]
+    public void Load_ReadableFile_StatusIsLoadedAlsoWithValidationWarnings()
+    {
+        WriteJson("""{ "boldRatio": 5 }""");
+
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+
+        Assert.Equal(SettingsLoadStatus.Loaded, result.Status);
+        Assert.True(result.IsSafeToSave);
+        Assert.Single(result.Warnings);
+    }
+
+    [Fact]
+    public void Load_DamagedFileWithCopy_StatusIsRecoveredAndSafeToSave()
+    {
+        WriteJson("{ broken");
+        var store = new SettingsStore(SettingsPath);
+
+        SettingsLoadResult result = store.Load();
+
+        Assert.Equal(SettingsLoadStatus.Recovered, result.Status);
+        Assert.True(result.IsSafeToSave);
+        Assert.True(File.Exists(store.BadCopyPath));
+    }
+
+    [Fact]
+    public void Load_DamagedFileWithoutCopy_StatusIsUnreadableAndNotSafeToSave()
+    {
+        WriteJson("{ broken");
+        var store = new SettingsStore(SettingsPath);
+        // A folder with the name of the copy makes the copy fail.
+        Directory.CreateDirectory(store.BadCopyPath);
+
+        SettingsLoadResult result = store.Load();
+
+        Assert.Equal(SettingsLoadStatus.Unreadable, result.Status);
+        Assert.False(result.IsSafeToSave);
+        Assert.Contains("could not make a copy", Assert.Single(result.Warnings), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_LockedFile_StatusIsUnreadableAndNotSafeToSave()
+    {
+        var store = new SettingsStore(SettingsPath);
+        store.Save(AllChanged());
+
+        SettingsLoadResult result;
+        using (new FileStream(SettingsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            result = store.Load();
+        }
+
+        Assert.Equal(SettingsLoadStatus.Unreadable, result.Status);
+        Assert.False(result.IsSafeToSave);
+        Assert.Equal(AllChanged(), store.Load().Settings);
+    }
+
+    [Fact]
     public void Load_UnknownFields_AreIgnored()
     {
         WriteJson("""{ "boldRatio": 0.6, "futureFeature": { "x": [1, 2] }, "anotherOne": true }""");

@@ -1,0 +1,325 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using TurboSkimmer.Diagnostics;
+using TurboSkimmer.Geometry;
+using TurboSkimmer.Imaging;
+using TurboSkimmer.Layout;
+using TurboSkimmer.Ocr;
+using TurboSkimmer.Settings;
+using TurboSkimmer.Tray;
+
+namespace TurboSkimmer.Overlay;
+
+/// <summary>The state of <see cref="OverlayController"/>.</summary>
+internal enum OverlayState
+{
+    /// <summary>No overlay and no capture.</summary>
+    Idle,
+
+    /// <summary>A capture runs: capture, OCR, layout and render. The overlay is not visible yet.</summary>
+    Busy,
+
+    /// <summary>The overlay is visible.</summary>
+    Showing,
+}
+
+/// <summary>The times of one hotkey press, in milliseconds (R16, D6).</summary>
+/// <param name="CaptureMs">Choose the region and copy the screen pixels.</param>
+/// <param name="OcrMs">Windows OCR.</param>
+/// <param name="LayoutMs">The font fit and the colours (<see cref="OverlayLayout"/>).</param>
+/// <param name="RenderMs">The drawing into the bitmap (<see cref="OverlayRenderer"/>).</param>
+/// <param name="ShowMs">The copy into the layered window and the show.</param>
+/// <param name="TotalMs">From the hotkey to the visible overlay, with the thread changes between the stages.</param>
+/// <param name="WordCount">The number of redrawn words.</param>
+internal sealed record OverlayTimings(double CaptureMs, double OcrMs, double LayoutMs, double RenderMs, double ShowMs, double TotalMs, int WordCount)
+{
+    /// <inheritdoc />
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+        $"capture {CaptureMs:F0} ms, OCR {OcrMs:F0} ms, layout {LayoutMs:F0} ms, render {RenderMs:F0} ms, show {ShowMs:F0} ms, total {TotalMs:F0} ms, {WordCount} words");
+}
+
+/// <summary>
+/// The overlay state machine (R1, R8, R9, R16): Idle, Busy and Showing. The hotkey calls <see cref="Toggle"/>.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item><description>Idle + <see cref="Toggle"/>: a run starts. <see cref="CaptureRegion.Choose"/> (scope from the
+/// settings), capture, OCR, layout and render, then the overlay shows.</description></item>
+/// <item><description>Busy + <see cref="Toggle"/> or a close trigger: the run is cancelled (the content
+/// changed). Nothing shows.</description></item>
+/// <item><description>Showing + <see cref="Toggle"/> or a close trigger: the overlay closes at once.</description></item>
+/// </list>
+/// <para>The <see cref="IDismissWatcher"/> watches while the state is Busy or Showing, and stops at once when the
+/// state goes back to Idle.</para>
+/// <para>Thread rules: use the controller on the UI thread. Its awaits come back to that thread through the
+/// dispatcher's synchronization context. Capture, OCR, layout and render run on other threads (see the real
+/// parts), so the UI thread stays free.</para>
+/// <para>Errors: the user gets one plain-English message (<see cref="IUserNotifier"/>), and the details go to
+/// <see cref="IErrorLog"/>. Messages and log entries never hold screen text (R17).</para>
+/// </remarks>
+internal sealed class OverlayController : IDisposable
+{
+    /// <summary>The message for the live-mode hotkey until T10 adds live mode.</summary>
+    public const string LiveModeNotAvailableMessage = "Live mode is not available yet.";
+
+    /// <summary>The message when the capture had no text to redraw.</summary>
+    public const string NoTextMessage = "Turbo Skimmer found no text to redraw on the screen.";
+
+    /// <summary>The message when Windows refused the screen capture.</summary>
+    public const string CaptureFailedMessage =
+        "Turbo Skimmer could not capture the screen. Windows can block this while it shows a security prompt or the lock screen. Try again.";
+
+    /// <summary>The message when Windows OCR fails with something other than a missing language (PLAN.md notes:
+    /// OCR without package identity).</summary>
+    public const string OcrFailedMessage =
+        "Windows text recognition is not available, so Turbo Skimmer cannot read the screen. The details are in errors.log in the folder %AppData%\\TurboSkimmer.";
+
+    /// <summary>The message when the layout, the render or the show fails.</summary>
+    public const string ShowFailedMessage =
+        "Turbo Skimmer could not show the overlay. The details are in errors.log in the folder %AppData%\\TurboSkimmer.";
+
+    private readonly Func<AppSettings> _settings;
+    private readonly IScreenSource _screen;
+    private readonly ITextRecognizer _ocr;
+    private readonly IOverlayRenderer _renderer;
+    private readonly IOverlaySurface _surface;
+    private readonly IDismissWatcher _watcher;
+    private readonly IUserNotifier _notifier;
+    private readonly IErrorLog _log;
+
+    /// <summary>The cancellation of the current run while the state is Busy, else null.</summary>
+    private CancellationTokenSource? _run;
+    private bool _disposed;
+
+    /// <summary>Makes the controller in the Idle state.</summary>
+    /// <param name="settings">Gives the current settings. The controller reads them at the start of each run.</param>
+    /// <param name="screen">Finds and captures the screen region.</param>
+    /// <param name="ocr">Reads the words.</param>
+    /// <param name="renderer">Lays out and renders the overlay.</param>
+    /// <param name="surface">Shows the overlay.</param>
+    /// <param name="watcher">Watches the close triggers.</param>
+    /// <param name="notifier">Shows messages to the user.</param>
+    /// <param name="log">Gets the error details.</param>
+    public OverlayController(Func<AppSettings> settings, IScreenSource screen, ITextRecognizer ocr, IOverlayRenderer renderer,
+        IOverlaySurface surface, IDismissWatcher watcher, IUserNotifier notifier, IErrorLog log)
+    {
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _screen = screen ?? throw new ArgumentNullException(nameof(screen));
+        _ocr = ocr ?? throw new ArgumentNullException(nameof(ocr));
+        _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
+        _surface = surface ?? throw new ArgumentNullException(nameof(surface));
+        _watcher = watcher ?? throw new ArgumentNullException(nameof(watcher));
+        _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
+        _log = log ?? throw new ArgumentNullException(nameof(log));
+        _watcher.DismissRequested += OnDismissRequested;
+    }
+
+    /// <summary>Raised on the UI thread when the overlay became visible, with the times of the run.</summary>
+    public event EventHandler<OverlayTimings>? OverlayShown;
+
+    /// <summary>Raised on the UI thread after each change of <see cref="State"/>.</summary>
+    public event EventHandler? StateChanged;
+
+    /// <summary>The current state.</summary>
+    public OverlayState State { get; private set; } = OverlayState.Idle;
+
+    /// <summary>The times of the last run that showed an overlay, or null.</summary>
+    public OverlayTimings? LastTimings { get; private set; }
+
+    /// <summary>The task of the last run. Tests wait for it; the app does not need it.</summary>
+    internal Task LastRun { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The overlay hotkey: shows the overlay, closes it, or cancels a running capture.</summary>
+    public void Toggle()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        switch (State)
+        {
+            case OverlayState.Showing:
+                Close();
+                break;
+            case OverlayState.Busy:
+                CancelRun();
+                break;
+            default:
+                LastRun = RunAsync();
+                break;
+        }
+    }
+
+    /// <summary>The live-mode hotkey. T10 replaces this with live mode.</summary>
+    public void ToggleLive()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _notifier.Notify(LiveModeNotAvailableMessage, NoticeKind.Info);
+    }
+
+    /// <summary>Closes the overlay or cancels the running capture, and goes to Idle. The app calls it when the
+    /// user disables Turbo Skimmer.</summary>
+    public void Reset()
+    {
+        switch (State)
+        {
+            case OverlayState.Showing:
+                Close();
+                break;
+            case OverlayState.Busy:
+                CancelRun();
+                break;
+        }
+    }
+
+    /// <summary>Goes to Idle and stops listening to the watcher. Call it on the UI thread.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        Reset();
+        _watcher.DismissRequested -= OnDismissRequested;
+        _disposed = true;
+    }
+
+    private void OnDismissRequested(object? sender, DismissReason reason)
+    {
+        // Busy: the content under the capture changed, so the result would not match the screen.
+        Reset();
+    }
+
+    private async Task RunAsync()
+    {
+        var total = Stopwatch.StartNew();
+        var run = new CancellationTokenSource();
+        _run = run;
+        SetState(OverlayState.Busy);
+        Stage stage = Stage.Capture;
+        try
+        {
+            AppSettings settings = _settings();
+            ScreenTarget target = _screen.Locate(settings.Scope);
+            PixelRect region = CaptureRegion.Choose(settings.Scope, target.Monitor, target.WindowBounds);
+            _watcher.Start(settings.Scope == CaptureScope.ActiveWindow ? target.Window : 0);
+            var lap = Stopwatch.StartNew();
+            PixelBuffer pixels = await _screen.CaptureAsync(region, run.Token);
+            double captureMs = Lap(lap);
+            run.Token.ThrowIfCancellationRequested();
+
+            stage = Stage.Ocr;
+            OcrPage page = await _ocr.RecognizeAsync(pixels, settings.OcrLanguage, run.Token);
+            double ocrMs = Lap(lap);
+            run.Token.ThrowIfCancellationRequested();
+
+            stage = Stage.Render;
+            RenderedOverlay overlay = await _renderer.RenderAsync(page, pixels, settings, run.Token);
+            lap.Restart();
+            run.Token.ThrowIfCancellationRequested();
+            if (overlay.WordCount == 0)
+            {
+                GoIdle();
+                _notifier.Notify(NoTextMessage, NoticeKind.Info);
+                return;
+            }
+
+            stage = Stage.Show;
+            _surface.Show(region, overlay.Bitmap);
+            double showMs = Lap(lap);
+            _run = null;
+            SetState(OverlayState.Showing);
+            LastTimings = new OverlayTimings(captureMs, ocrMs, overlay.LayoutMs, overlay.RenderMs, showMs,
+                total.Elapsed.TotalMilliseconds, overlay.WordCount);
+            OverlayShown?.Invoke(this, LastTimings);
+        }
+        catch (Exception error)
+        {
+            // A cancelled run (the hotkey or a close trigger) already went to Idle. Its result and errors do not
+            // matter any more: they belong to content that changed.
+            if (!run.IsCancellationRequested)
+            {
+                Fail(stage, error);
+            }
+        }
+
+        // The CancellationTokenSource is not disposed: Cancel can run this method's continuation inline, and a
+        // source without a timer or a wait handle holds no unmanaged resources.
+    }
+
+    /// <summary>Handles a failed run: back to Idle, one message for the user, the details in the log.</summary>
+    private void Fail(Stage stage, Exception error)
+    {
+        GoIdle();
+        HideSurface();
+        string message = stage switch
+        {
+            Stage.Capture => CaptureFailedMessage,
+            Stage.Ocr when error is OcrUnavailableException => error.Message,
+            Stage.Ocr => OcrFailedMessage,
+            _ => ShowFailedMessage,
+        };
+        _log.Write(string.Create(CultureInfo.InvariantCulture,
+            $"The overlay failed at the {stage} stage ({error.GetType().Name}, HRESULT 0x{error.HResult:X8})."), error);
+        _notifier.Notify(message, error is OcrUnavailableException ? NoticeKind.Warning : NoticeKind.Error);
+    }
+
+    private void Close()
+    {
+        GoIdle();
+        HideSurface();
+    }
+
+    private void CancelRun()
+    {
+        CancellationTokenSource? run = _run;
+        GoIdle();
+        run?.Cancel();
+    }
+
+    /// <summary>Stops the watcher at once, forgets the run and goes to Idle.</summary>
+    private void GoIdle()
+    {
+        _watcher.Stop();
+        _run = null;
+        SetState(OverlayState.Idle);
+    }
+
+    private void HideSurface()
+    {
+        try
+        {
+            _surface.Hide();
+        }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException or Win32Exception)
+        {
+            _log.Write("Turbo Skimmer could not hide the overlay.", error);
+        }
+    }
+
+    private void SetState(OverlayState state)
+    {
+        if (State == state)
+        {
+            return;
+        }
+
+        State = state;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static double Lap(Stopwatch watch)
+    {
+        double ms = watch.Elapsed.TotalMilliseconds;
+        watch.Restart();
+        return ms;
+    }
+
+    /// <summary>The stage of a run, for the error message and the log.</summary>
+    private enum Stage
+    {
+        Capture,
+        Ocr,
+        Render,
+        Show,
+    }
+}

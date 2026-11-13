@@ -1,0 +1,272 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Threading;
+using TurboSkimmer.Capture;
+using TurboSkimmer.Diagnostics;
+using TurboSkimmer.Hotkeys;
+using TurboSkimmer.Ocr;
+using TurboSkimmer.Overlay;
+using TurboSkimmer.Settings;
+using TurboSkimmer.Tray;
+
+namespace TurboSkimmer.Startup;
+
+/// <summary>
+/// The running tray app: it owns the settings, the hotkeys, the overlay controller and the tray icon, and connects
+/// them. <see cref="Create"/> makes the real parts; tests give their own parts to the internal constructor.
+/// </summary>
+/// <remarks>
+/// <para>Start (R1, R14, R18, D6): load the settings and show their warnings in one balloon, register the hotkeys
+/// (a conflict shows a message box with the real hotkey text), and warm up OCR and the text measurer in the
+/// background.</para>
+/// <para>Settings changes (the tray Enabled item, later the settings window of T8) come through
+/// <see cref="SettingsService.Changed"/>: the host registers or unregisters the hotkeys, closes the overlay when
+/// Turbo Skimmer is disabled, and updates the tray icon.</para>
+/// <para>Use it on the UI thread.</para>
+/// </remarks>
+internal sealed class AppHost : IDisposable
+{
+    private readonly SettingsService _settings;
+    private readonly HotkeyService _hotkeys;
+    private readonly OverlayController _controller;
+    private readonly TrayIcon _tray;
+    private readonly IErrorLog _log;
+    private readonly Action<string> _showMessageBox;
+    private readonly Action _shutdown;
+    private readonly Func<AppSettings, Task> _warmUp;
+    private readonly IDisposable[] _owned;
+    private bool _started;
+    private bool _disposed;
+
+    /// <summary>Connects the parts. Nothing happens until <see cref="Start"/>.</summary>
+    /// <param name="settings">The settings. <see cref="Start"/> loads them.</param>
+    /// <param name="hotkeys">The hotkeys.</param>
+    /// <param name="controller">The overlay state machine.</param>
+    /// <param name="tray">The tray icon. It also shows the messages.</param>
+    /// <param name="log">The error log.</param>
+    /// <param name="showMessageBox">Shows a message that the user must see (a hotkey conflict).</param>
+    /// <param name="shutdown">Ends the app (Exit).</param>
+    /// <param name="warmUp">Warms up OCR and the text measurer for the settings. Errors are logged.</param>
+    /// <param name="owned">More parts to dispose after the controller, in this order.</param>
+    internal AppHost(SettingsService settings, HotkeyService hotkeys, OverlayController controller, TrayIcon tray, IErrorLog log,
+        Action<string> showMessageBox, Action shutdown, Func<AppSettings, Task> warmUp, params IDisposable[] owned)
+    {
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _hotkeys = hotkeys ?? throw new ArgumentNullException(nameof(hotkeys));
+        _controller = controller ?? throw new ArgumentNullException(nameof(controller));
+        _tray = tray ?? throw new ArgumentNullException(nameof(tray));
+        _log = log ?? throw new ArgumentNullException(nameof(log));
+        _showMessageBox = showMessageBox ?? throw new ArgumentNullException(nameof(showMessageBox));
+        _shutdown = shutdown ?? throw new ArgumentNullException(nameof(shutdown));
+        _warmUp = warmUp ?? throw new ArgumentNullException(nameof(warmUp));
+        _owned = owned ?? [];
+    }
+
+    /// <summary>The message for Settings… until the settings window of T8 exists.</summary>
+    internal static string SettingsComingMessage(string settingsPath) =>
+        $"A settings window comes in a later version of Turbo Skimmer. Until then, you can change the settings in {settingsPath}. " +
+        "Exit Turbo Skimmer and start it again after a change.";
+
+    /// <summary>Makes the real parts of the app on the UI thread, and handles errors that nobody else catches.</summary>
+    public static AppHost Create(App app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var log = new ErrorLog(ErrorLog.DefaultPath());
+        WatchUnhandledErrors(app, log);
+        var settings = new SettingsService(new SettingsStore(SettingsStore.DefaultPath()), log);
+        var renderThread = new OverlayRenderThread();
+        var ocr = new OcrService();
+        var window = new OverlayWindow(line => log.Write(line));
+        var hotkeys = new HotkeyService();
+        var watcher = new DismissWatcher(app.Dispatcher, () => hotkeys.RegisteredGestures, line => log.Write(line));
+        var tray = new TrayIcon(settings);
+        var controller = new OverlayController(() => settings.Current, new ScreenSource(new ScreenCapture()),
+            new OcrRecognizer(ocr), renderThread, window, watcher, tray, log);
+        return new AppHost(settings, hotkeys, controller, tray, log,
+            text => ShowMessageBoxLater(app.Dispatcher, text), app.Shutdown,
+            current => WarmUpAsync(ocr, renderThread, current), watcher, window, renderThread);
+    }
+
+    /// <summary>Loads the settings, shows their warnings, registers the hotkeys and starts the warm-up.</summary>
+    public void Start()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_started)
+        {
+            return;
+        }
+
+        _started = true;
+        SettingsLoadResult loaded = _settings.Load();
+        if (loaded.Status == SettingsLoadStatus.Missing)
+        {
+            // Write the defaults, so the user finds settings.json (until T8 adds the settings window).
+            _settings.Save(_settings.Current);
+        }
+
+        _settings.Changed += OnSettingsChanged;
+        _hotkeys.MainPressed += OnMainPressed;
+        _hotkeys.LivePressed += OnLivePressed;
+        _controller.OverlayShown += OnOverlayShown;
+        _tray.SettingsRequested += OnSettingsRequested;
+        _tray.ExitRequested += OnExitRequested;
+        if (loaded.Warnings.Count > 0)
+        {
+            _tray.Notify(string.Join(' ', loaded.Warnings), NoticeKind.Warning);
+        }
+
+        ApplyHotkeys(_settings.Current);
+        StartWarmUp(_settings.Current);
+    }
+
+    /// <summary>Closes the overlay, unregisters the hotkeys, removes the tray icon and stops the threads.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _settings.Changed -= OnSettingsChanged;
+        _hotkeys.MainPressed -= OnMainPressed;
+        _hotkeys.LivePressed -= OnLivePressed;
+        _controller.OverlayShown -= OnOverlayShown;
+        _tray.SettingsRequested -= OnSettingsRequested;
+        _tray.ExitRequested -= OnExitRequested;
+        DisposeSafely(_controller);
+        foreach (IDisposable part in _owned)
+        {
+            DisposeSafely(part);
+        }
+
+        DisposeSafely(_hotkeys);
+        DisposeSafely(_tray);
+    }
+
+    /// <summary>Registers the hotkeys when Turbo Skimmer is enabled; else unregisters them and closes the overlay.
+    /// A hotkey that Windows did not register gives a message box with the real hotkey text.</summary>
+    private void ApplyHotkeys(AppSettings settings)
+    {
+        if (!settings.Enabled)
+        {
+            _hotkeys.UnregisterAll();
+            _controller.Reset();
+            UpdateTray();
+            return;
+        }
+
+        HotkeyApplyResult result = _hotkeys.Apply(HotkeyGesture.Parse(settings.Hotkey), HotkeyGesture.Parse(settings.LiveHotkey));
+        UpdateTray();
+        string? problem = HotkeyMessages.Problem(result);
+        if (problem is null)
+        {
+            return;
+        }
+
+        _log.Write(string.Create(CultureInfo.InvariantCulture,
+            $"Hotkey registration: {result.Main.Gesture} {result.Main.Status} (error {result.Main.ErrorCode}), {result.Live.Gesture} {result.Live.Status} (error {result.Live.ErrorCode})."));
+        _showMessageBox(problem);
+    }
+
+    private void UpdateTray()
+    {
+        AppSettings settings = _settings.Current;
+        bool inUse = settings.Enabled && _hotkeys.Current is { Main.IsOk: false };
+        _tray.Update(new TrayState(settings.Enabled, settings.Hotkey, inUse, _controller.LastTimings?.TotalMs));
+    }
+
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+    {
+        AppSettings previous = e.Previous;
+        AppSettings current = e.Current;
+        if (previous.Enabled != current.Enabled || previous.Hotkey != current.Hotkey || previous.LiveHotkey != current.LiveHotkey)
+        {
+            ApplyHotkeys(current);
+        }
+        else
+        {
+            UpdateTray();
+        }
+
+        if (previous.OcrLanguage != current.OcrLanguage || previous.FontFamily != current.FontFamily)
+        {
+            StartWarmUp(current);
+        }
+    }
+
+    private void OnMainPressed(object? sender, EventArgs e) => _controller.Toggle();
+
+    private void OnLivePressed(object? sender, EventArgs e) => _controller.ToggleLive();
+
+    private void OnOverlayShown(object? sender, OverlayTimings timings) => UpdateTray();
+
+    private void OnSettingsRequested(object? sender, EventArgs e) =>
+        _tray.Notify(SettingsComingMessage(_settings.FilePath), NoticeKind.Info);
+
+    private void OnExitRequested(object? sender, EventArgs e) => _shutdown();
+
+    /// <summary>Starts the warm-up and returns at once. A missing OCR language gives a balloon, because the hotkey
+    /// cannot work without it; other errors only go to the log (the hotkey shows them later).</summary>
+    private void StartWarmUp(AppSettings settings) => _ = WarmUpSafelyAsync(settings);
+
+    private async Task WarmUpSafelyAsync(AppSettings settings)
+    {
+        try
+        {
+            await _warmUp(settings);
+        }
+        catch (OcrUnavailableException error)
+        {
+            _log.Write("The OCR warm-up found no OCR language for the settings.", error);
+            _tray.Notify(error.Message, NoticeKind.Warning);
+        }
+        catch (Exception error)
+        {
+            _log.Write("The warm-up failed.", error);
+        }
+    }
+
+    private void DisposeSafely(IDisposable part)
+    {
+        try
+        {
+            part.Dispose();
+        }
+        catch (Exception error)
+        {
+            _log.Write($"Turbo Skimmer could not close {part.GetType().Name}.", error);
+        }
+    }
+
+    /// <summary>Warms up the OCR engine on the thread pool and the text measurer on the render thread, at the
+    /// same time.</summary>
+    private static async Task WarmUpAsync(OcrService ocr, OverlayRenderThread renderThread, AppSettings settings)
+    {
+        Task engine = Task.Run(() => ocr.WarmUpAsync(settings.OcrLanguage));
+        Task measurer = renderThread.WarmUpAsync(settings.FontFamily);
+        await Task.WhenAll(engine, measurer);
+    }
+
+    /// <summary>Shows the message box after the current work, so a hotkey conflict at start does not stop the
+    /// start of the app.</summary>
+    private static void ShowMessageBoxLater(Dispatcher dispatcher, string text) =>
+        dispatcher.InvokeAsync(() => MessageBox.Show(text, ProductInfo.DisplayName, MessageBoxButton.OK, MessageBoxImage.Warning));
+
+    /// <summary>Logs errors that no code caught. An error on the UI thread does not end the app.</summary>
+    private static void WatchUnhandledErrors(App app, IErrorLog log)
+    {
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            log.Write("An unexpected error happened on the UI thread. Turbo Skimmer continues.", e.Exception);
+            e.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            log.Write("An unexpected error ended Turbo Skimmer.", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            log.Write("A background task failed without a handler.", e.Exception);
+            e.SetObserved();
+        };
+    }
+}

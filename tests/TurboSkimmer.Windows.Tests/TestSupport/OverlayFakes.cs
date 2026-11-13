@@ -1,0 +1,205 @@
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using TurboSkimmer.Diagnostics;
+using TurboSkimmer.Geometry;
+using TurboSkimmer.Imaging;
+using TurboSkimmer.Ocr;
+using TurboSkimmer.Overlay;
+using TurboSkimmer.Settings;
+using TurboSkimmer.Tray;
+
+namespace TurboSkimmer.Windows.Tests.TestSupport;
+
+// Fakes for the parts of OverlayController. Each fake completes at once, unless the test sets a Pending task
+// source: the run then waits until the test completes it. Without a synchronization context (StaRunner), the
+// controller continues inline in SetResult, so the tests run in a fixed order.
+
+internal sealed class FakeScreen : IScreenSource
+{
+    public PixelRect Monitor { get; set; } = new(0, 0, 200, 100);
+
+    public nint Window { get; set; }
+
+    public PixelRect? WindowBounds { get; set; }
+
+    public TaskCompletionSource<PixelBuffer>? Pending { get; set; }
+
+    public Exception? Error { get; set; }
+
+    /// <summary>Gives the pixels of a capture. Null: a white buffer of the capture size.</summary>
+    public Func<PixelRect, PixelBuffer>? Pixels { get; set; }
+
+    public List<CaptureScope> Located { get; } = [];
+
+    public List<PixelRect> Captured { get; } = [];
+
+    public ScreenTarget Locate(CaptureScope scope)
+    {
+        Located.Add(scope);
+        return new ScreenTarget(Monitor, Window, WindowBounds);
+    }
+
+    public Task<PixelBuffer> CaptureAsync(PixelRect screenRect, CancellationToken cancellationToken)
+    {
+        Captured.Add(screenRect);
+        if (Error is not null)
+        {
+            return Task.FromException<PixelBuffer>(Error);
+        }
+
+        return Pending?.Task ?? Task.FromResult(Pixels?.Invoke(screenRect) ?? new PixelBuffer(screenRect.Width, screenRect.Height));
+    }
+}
+
+internal sealed class FakeOcr : ITextRecognizer
+{
+    public TaskCompletionSource<OcrPage>? Pending { get; set; }
+
+    public Exception? Error { get; set; }
+
+    public List<string> Languages { get; } = [];
+
+    public CancellationToken LastToken { get; private set; }
+
+    public Task<OcrPage> RecognizeAsync(PixelBuffer pixels, string language, CancellationToken cancellationToken)
+    {
+        Languages.Add(language);
+        LastToken = cancellationToken;
+        if (Error is not null)
+        {
+            return Task.FromException<OcrPage>(Error);
+        }
+
+        return Pending?.Task ?? Task.FromResult(new OcrPage(pixels.Width, pixels.Height, []));
+    }
+}
+
+internal sealed class FakeRenderer : IOverlayRenderer
+{
+    public int WordCount { get; set; } = 12;
+
+    public TaskCompletionSource<RenderedOverlay>? Pending { get; set; }
+
+    public Exception? Error { get; set; }
+
+    public int Calls { get; private set; }
+
+    public Task<RenderedOverlay> RenderAsync(OcrPage page, PixelBuffer pixels, AppSettings settings, CancellationToken cancellationToken)
+    {
+        Calls++;
+        if (Error is not null)
+        {
+            return Task.FromException<RenderedOverlay>(Error);
+        }
+
+        return Pending?.Task ?? Task.FromResult(Overlay(WordCount));
+    }
+
+    /// <summary>A rendered overlay with a tiny frozen bitmap.</summary>
+    public static RenderedOverlay Overlay(int wordCount)
+    {
+        BitmapSource bitmap = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Pbgra32, null, new byte[4], 4);
+        bitmap.Freeze();
+        return new RenderedOverlay(bitmap, wordCount, 3, 4);
+    }
+}
+
+internal sealed class FakeSurface : IOverlaySurface
+{
+    public List<PixelRect> Shown { get; } = [];
+
+    public int HideCount { get; private set; }
+
+    public bool IsVisible { get; private set; }
+
+    public Exception? ShowError { get; set; }
+
+    public void Show(PixelRect screenRect, BitmapSource bitmap)
+    {
+        if (ShowError is not null)
+        {
+            throw ShowError;
+        }
+
+        Shown.Add(screenRect);
+        IsVisible = true;
+    }
+
+    public void Hide()
+    {
+        HideCount++;
+        IsVisible = false;
+    }
+}
+
+internal sealed class FakeWatcher : IDismissWatcher
+{
+    public event EventHandler<DismissReason>? DismissRequested;
+
+    public bool IsWatching { get; private set; }
+
+    public List<nint> Starts { get; } = [];
+
+    public int Stops { get; private set; }
+
+    public void Start(nint targetWindow)
+    {
+        Starts.Add(targetWindow);
+        IsWatching = true;
+    }
+
+    public void Stop()
+    {
+        Stops++;
+        IsWatching = false;
+    }
+
+    /// <summary>Raises a close trigger, as the real watcher does on the UI thread.</summary>
+    public void Raise(DismissReason reason)
+    {
+        Assert.True(IsWatching, "The real watcher raises events only while it watches.");
+        DismissRequested?.Invoke(this, reason);
+    }
+}
+
+internal sealed class FakeNotifier : IUserNotifier
+{
+    public List<(string Text, NoticeKind Kind)> Messages { get; } = [];
+
+    public void Notify(string text, NoticeKind kind) => Messages.Add((text, kind));
+}
+
+internal sealed class FakeLog : IErrorLog
+{
+    public List<(string Message, Exception? Error)> Entries { get; } = [];
+
+    public void Write(string message, Exception? error = null) => Entries.Add((message, error));
+}
+
+/// <summary>A controller with fakes for every part.</summary>
+internal sealed class ControllerRig
+{
+    public ControllerRig(AppSettings? settings = null)
+    {
+        Settings = settings ?? new AppSettings();
+        Controller = new OverlayController(() => Settings, Screen, Ocr, Renderer, Surface, Watcher, Notifier, Log);
+    }
+
+    public AppSettings Settings { get; set; }
+
+    public FakeScreen Screen { get; } = new();
+
+    public FakeOcr Ocr { get; } = new();
+
+    public FakeRenderer Renderer { get; } = new();
+
+    public FakeSurface Surface { get; } = new();
+
+    public FakeWatcher Watcher { get; } = new();
+
+    public FakeNotifier Notifier { get; } = new();
+
+    public FakeLog Log { get; } = new();
+
+    public OverlayController Controller { get; }
+}

@@ -87,6 +87,9 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
   the pattern, to prove that the overlay is excluded from capture. Keep this test. Do not add other tests
   that show windows. If the display is off, the test prints SKIPPED.
 - Tests that register a hotkey use an unusual combination (for example Ctrl+Alt+Shift+F23) and unregister it.
+  - Free on the user's PC: Ctrl+Alt+Shift+F13..F23, Ctrl+Alt+Win+F13..F22, Ctrl+Shift+Win+F13..F20.
+  - Never use Ctrl+Alt+Shift+Win (the Office key) or Win+Shift+F23 (the Copilot key).
+  - Another program holds Ctrl+Shift+Win+F21 and F22 (error 1409).
 - Tests never write the real `%AppData%\TurboSkimmer` folder or the real `HKCU\...\Run` key: inject a temp
   folder and a test registry key (`HKCU\Software\TurboSkimmer.Tests\<guid>`), and delete them afterwards.
 - Privacy (R17): no networking APIs, no image files written (not even in tests), no recognised text in logs

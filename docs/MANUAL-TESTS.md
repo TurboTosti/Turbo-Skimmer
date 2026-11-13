@@ -18,7 +18,9 @@ what you should see.
 - T3: No manual check. T3 adds only Core logic (pixel rectangles, pixel buffers, word colours, OCR tiles) and no feature you can see. Automated tests in `TurboSkimmer.Core.Tests` cover it. You see its effect later in the overlay colours (T5, T6).
 
 ## T4 Screen capture and Windows OCR service
-(no items yet)
+- T4: No feature you can see yet. T4 adds the screen capture and the text recognition (OCR) that the overlay uses later (T6, T7). Automated tests in `TurboSkimmer.Windows.Tests` cover it on Windows. No window opens and no image file is saved.
+- T4: Optional speed check. In Git Bash, run `dotnet test tests/TurboSkimmer.Windows.Tests --filter "FullyQualifiedName~Dense1440p" --logger "console;verbosity=detailed"`. The output shows a line that starts with `OCR of a dense 2560x1440 page`. Each of its times is under 1500 ms (about 450 ms on the development PC).
+- T4: Optional language check. In Windows Settings > Time & language > Language & region, look at your languages. Turbo Skimmer can read text in a language from this list only if Windows has text recognition for it. Most languages include it. If Turbo Skimmer later says that it cannot read text, its message names the language and the command that adds it.
 
 ## T5 Overlay layout
 (no items yet)

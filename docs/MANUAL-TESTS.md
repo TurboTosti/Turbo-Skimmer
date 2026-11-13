@@ -1,6 +1,6 @@
 # Manual tests
 
-The user runs these checks on Windows with the release build (or `dotnet run --project src/TurboBionica.App`).
+The user runs these checks on Windows with the release build (or `dotnet run --project src/TurboSkimmer.App`).
 Each task adds its items only in its own section. Each item starts with the task ID, then says what to do and
 what you should see.
 

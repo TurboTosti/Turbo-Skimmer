@@ -1,8 +1,8 @@
-# TurboBionica: project plan
+# Turbo Skimmer: project plan
 
 ## Goal
 
-TurboBionica is a small Windows 11 tray app. When the user presses a global hotkey (default **Ctrl+Alt+B**),
+Turbo Skimmer is a small Windows 11 tray app. When the user presses a global hotkey (default **Ctrl+Alt+B**),
 the app captures the monitor under the mouse, finds all words with the built-in Windows OCR, and shows a
 topmost overlay. The overlay covers each word with its own background colour and draws the word again in the
 same place, size and colour, with the first part of the word in **bold**. This helps the eyes jump from word to
@@ -25,7 +25,7 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 | R9 | A click, a scroll or a window switch closes the overlay. | T7 |
 | R10 | Bolding rule: count letters only; leading punctuation and numbers stay unchanged; 1–3 letters: bold 1; 4 letters: bold 2; 5+ letters: bold `ceil(length × ratio)`. | T2 |
 | R11 | `ratio` defaults to 0.5 and the user can change it in the settings. | T2, T8 |
-| R12 | C# / .NET 8 (see Q1), WPF, one self-contained `.exe` from `dotnet publish`. | T1, T12 |
+| R12 | C# / .NET 10 (the user chose it instead of .NET 8, see D11), WPF, one self-contained `.exe` from `dotnet publish`. | T1, T12 |
 | R13 | Per-monitor DPI awareness v2: the overlay lines up at 100%, 125%, 150% and higher, also on multi-monitor setups. | T1, T4, T6 |
 | R14 | If another program uses the hotkey, show a clear message. | T7, T8 |
 | R15 | Font: Segoe UI by default, configurable. | T2, T8 |
@@ -42,10 +42,10 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 
 ## Decisions
 
-- **D1 Stack.** C# 12, WPF, `net8.0` for the platform-neutral core and `net8.0-windows10.0.19041.0` for the
+- **D1 Stack.** C# 14, WPF, `net10.0` for the platform-neutral core and `net10.0-windows10.0.19041.0` for the
   app (this TFM gives the WinRT projection for `Windows.Media.Ocr`). The TFMs live only in
-  `Directory.Build.props`, so a change of .NET version is one edit there (see Q1).
-- **D2 Core and app split.** All logic that does not need Windows lives in `TurboBionica.Core` (bolding rule,
+  `Directory.Build.props`, so a change of .NET version is one edit there.
+- **D2 Core and app split.** All logic that does not need Windows lives in `TurboSkimmer.Core` (bolding rule,
   settings, hotkey text, pixel geometry, colour sampling, OCR tiling, layout fitting). Agent Manager's check
   runs in a Linux container, so only Core tests run there. The app and its Windows tests compile there too
   (`EnableWindowsTargeting`), and run on Windows.
@@ -68,18 +68,17 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 - **D8 Packages.** The only NuGet packages are the test packages (xunit, xunit.runner.visualstudio,
   Microsoft.NET.Test.Sdk), pinned in `Directory.Packages.props`. The check image pre-loads them, because the
   check has no network. A new package needs a new image, so it needs the manager's approval.
-- **D9 Release.** `scripts/release/package.ps1` runs on Windows with the .NET SDK on the PC (SDK 10.0.203
-  builds `net8.0`). It runs the tests, publishes one self-contained single-file `TurboBionica.exe`
-  (win-x64), runs `TurboBionica.exe --self-test`, and zips it into `release-artifacts/`.
-- **D10 Settings.** `%AppData%\TurboBionica\settings.json`, camelCase, enums as strings. Live hotkey default:
-  Ctrl+Alt+Shift+B. Errors (never screen text) go to `%AppData%\TurboBionica\errors.log` (max 256 KB).
+- **D9 Release.** `scripts/release/package.ps1` runs on Windows with the .NET SDK on the PC (SDK 10.0.203). It runs the tests, publishes one self-contained single-file `TurboSkimmer.exe`
+  (win-x64), runs `TurboSkimmer.exe --self-test`, and zips it into `release-artifacts/`.
+- **D10 Settings.** `%AppData%\TurboSkimmer\settings.json`, camelCase, enums as strings. Live hotkey default:
+  Ctrl+Alt+Shift+B. Errors (never screen text) go to `%AppData%\TurboSkimmer\errors.log` (max 256 KB).
 
-## Open question
-
-- **Q1 .NET version.** The brief asks for .NET 8. Microsoft support for .NET 8 ended on 2026-11-10 (no more
-  security fixes). .NET 10 is the current LTS (support until November 2028) and its SDK is on the PC. The
-  manager asked the user. Until the user answers, the plan uses .NET 8. A change is one devops task:
-  the TFM properties, `global.json` and the check image base.
+- **D11 .NET 10 (decided by the user, 2026-11-12).** The brief asked for .NET 8, but Microsoft support for
+  .NET 8 ended on 2026-11-10. The user chose .NET 10 LTS (support until November 2028); its SDK 10.0.203 is
+  on the PC. `global.json`: sdk 10.0.100, rollForward latestFeature. Check image: a pinned
+  `mcr.microsoft.com/dotnet/sdk:10.0.<patch>` tag. AnalysisLevel 10.0. LangVersion 14.
+- **D12 Name (decided by the user, 2026-11-12).** Display name "Turbo Skimmer", code name `TurboSkimmer`.
+  The old name was TurboBionica. The Gitea repository and the project folder keep the id `turbobionica`.
 
 ## Architecture
 
@@ -108,7 +107,7 @@ Live mode (T10): LiveModeLoop repeats 2–6 about every 500 ms; FrameSignature s
 
 ## Tech stack
 
-- .NET 8 SDK (Docker check image) / .NET SDK 10.0.203 (this PC; `global.json` rolls forward), C# 12.
+- .NET 10 SDK: a pinned 10.0 image for the Docker check, SDK 10.0.203 on this PC. C# 14.
 - WPF for text measurement, rendering and the settings window; WinForms only for `NotifyIcon`.
 - Win32 through P/Invoke: `RegisterHotKey`, `SetWindowsHookEx` (LL hooks), `SetWinEventHook`, `BitBlt`,
   `UpdateLayeredWindow`, `SetWindowDisplayAffinity`, `GetDpiForMonitor`, `DwmGetWindowAttribute`.
@@ -119,14 +118,14 @@ Live mode (T10): LiveModeLoop repeats 2–6 about every 500 ms; FrameSignature s
 ## Directory layout
 
 ```
-TurboBionica.sln  global.json  Directory.Build.props  Directory.Packages.props  nuget.config
+TurboSkimmer.sln  global.json  Directory.Build.props  Directory.Packages.props  nuget.config
 .gitattributes  .gitignore  AGENTS.md  CLAUDE.md  README.md
 docker/check.Dockerfile                 check image (tools only, no source)
 scripts/ci/check.sh                     THE build-and-test command
 scripts/ci/check-in-docker.sh           runs check.sh in the check image, offline, as user 1000
 scripts/release/package.ps1             release zip → release-artifacts/ (git-ignored)
 scripts/tools/make-icons.ps1            icon-source.png → .ico files
-src/TurboBionica.Core/                  net8.0, no Windows APIs
+src/TurboSkimmer.Core/                  net10.0, no Windows APIs
   Bolding/   BoldSplitter, WordSplit
   Hotkeys/   HotkeyGesture
   Settings/  AppSettings, CaptureScope, SettingsStore
@@ -134,7 +133,7 @@ src/TurboBionica.Core/                  net8.0, no Windows APIs
   Imaging/   Rgb, PixelBuffer, ColorSampler, FrameSignature
   Ocr/       OcrWordBox, OcrLineBox, OcrPage, OcrTiling
   Layout/    ITextMeasurer, InkMetrics, LayoutOptions, OverlayLayout, OverlayScene, CaptureRegion, DimMask
-src/TurboBionica.App/                   WinExe TurboBionica.exe, net8.0-windows10.0.19041.0
+src/TurboSkimmer.App/                   WinExe TurboSkimmer.exe, net10.0-windows10.0.19041.0
   Program.cs  App.xaml(.cs)  app.manifest
   Interop/      Native.Capture.cs, Native.Window.cs, Native.Input.cs (one partial class per area)
   Capture/      ScreenCapture, MonitorInfo
@@ -146,15 +145,15 @@ src/TurboBionica.App/                   WinExe TurboBionica.exe, net8.0-windows1
   Settings/     SettingsWindow
   Startup/      SingleInstance, AutoStart, Uninstaller
   Diagnostics/  SyntheticPage, SelfTest, ErrorLog
-  Assets/       TurboBionica.ico, TurboBionica-disabled.ico, icon-source.png
-tests/TurboBionica.Core.Tests/          net8.0 xunit: runs everywhere, also in Agent Manager's check
-tests/TurboBionica.Windows.Tests/       Windows TFM xunit: runs on Windows only
+  Assets/       TurboSkimmer.ico, TurboSkimmer-disabled.ico, icon-source.png
+tests/TurboSkimmer.Core.Tests/          net10.0 xunit: runs everywhere, also in Agent Manager's check
+tests/TurboSkimmer.Windows.Tests/       Windows TFM xunit: runs on Windows only
 docs/PLAN.md  docs/MANUAL-TESTS.md  docs/brief/
 ```
 
 ## Coding conventions (summary; details in AGENTS.md)
 
-- File-scoped namespaces `TurboBionica.<Folder>`; nullable on; warnings are errors; `sealed` classes and
+- File-scoped namespaces `TurboSkimmer.<Folder>`; nullable on; warnings are errors; `sealed` classes and
   `record` types for data; short methods; comments say why.
 - Core is pure and deterministic. It has no Windows, WPF or System.Drawing references.
 - Coordinates are physical pixels (`PixelRect`, int, right/bottom exclusive). DIPs only inside WPF windows.
@@ -165,11 +164,11 @@ docs/PLAN.md  docs/MANUAL-TESTS.md  docs/brief/
 
 | What | Command |
 |------|---------|
-| Install | Windows: .NET SDK 8 or newer (the PC has 10.0.203) and Git Bash. Docker only for `check-in-docker.sh`. |
+| Install | Windows: .NET SDK 10 (the PC has 10.0.203) and Git Bash. Docker only for `check-in-docker.sh`. |
 | Build and test (THE command) | `bash scripts/ci/check.sh` |
 | Same check as Agent Manager (Linux, offline) | `bash scripts/ci/check-in-docker.sh` |
-| Run from source | `dotnet run --project src/TurboBionica.App` |
-| Self-test | `dotnet run --project src/TurboBionica.App -- --self-test` |
+| Run from source | `dotnet run --project src/TurboSkimmer.App` |
+| Self-test | `dotnet run --project src/TurboSkimmer.App -- --self-test` |
 | Release zip | `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1` |
 
 ## Tasks

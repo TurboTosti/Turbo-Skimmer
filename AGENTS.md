@@ -1,8 +1,18 @@
-# AGENTS.md: rules for every worker on TurboBionica
+# AGENTS.md: rules for every worker on Turbo Skimmer
 
-TurboBionica is a Windows 11 tray app. A global hotkey captures the screen, runs Windows OCR, and shows an
+Turbo Skimmer is a Windows 11 tray app. A global hotkey captures the screen, runs Windows OCR, and shows an
 overlay that redraws every word with a bold start. Plan, requirements and decisions: `docs/PLAN.md`.
 Brief: `docs/brief/bold-reader-prompt.md`.
+
+## Name
+
+- Display name: **Turbo Skimmer**. Use it in UI text, messages, tooltips and the README.
+- Code name: `TurboSkimmer`. Use it for the solution, projects, namespaces, `TurboSkimmer.exe`, icon files,
+  `%AppData%\TurboSkimmer`, the Run value `TurboSkimmer` and the test key `HKCU\Software\TurboSkimmer.Tests`.
+- The old name was TurboBionica. Task texts written before the rename still use it: read it as TurboSkimmer.
+  The Gitea repository and the project folder keep the id `turbobionica`; do not rename them.
+- .NET version: **.NET 10** (the user's decision, 2026-11-12). Task texts written before it may say net8.0,
+  SDK 8, `sdk:8.0` or `8.0.100`: use net10.0, SDK 10, `sdk:10.0` and `10.0.100` (docs/PLAN.md D11).
 
 ## Build and test: one command
 
@@ -35,24 +45,24 @@ bash scripts/ci/check.sh
 
 | Path | What | Runs in Agent Manager's check |
 |------|------|------|
-| `src/TurboBionica.Core/` | Pure logic: bolding rule, settings, hotkey text, `PixelRect`, `PixelBuffer`, colour sampling, OCR models and tiling, overlay layout, dim mask, frame signature. No Windows APIs. | built + tested |
-| `src/TurboBionica.App/` | WinExe `TurboBionica.exe`: Win32 interop, capture, OCR service, WPF measurer and renderer, overlay window, hooks, hotkeys, tray, settings window, autostart, self-test. | built only |
-| `tests/TurboBionica.Core.Tests/` | xunit tests for Core. | built + tested |
-| `tests/TurboBionica.Windows.Tests/` | xunit tests for App code (OCR, capture, renderer, hotkeys, registry). | built only |
+| `src/TurboSkimmer.Core/` | Pure logic: bolding rule, settings, hotkey text, `PixelRect`, `PixelBuffer`, colour sampling, OCR models and tiling, overlay layout, dim mask, frame signature. No Windows APIs. | built + tested |
+| `src/TurboSkimmer.App/` | WinExe `TurboSkimmer.exe`: Win32 interop, capture, OCR service, WPF measurer and renderer, overlay window, hooks, hotkeys, tray, settings window, autostart, self-test. | built only |
+| `tests/TurboSkimmer.Core.Tests/` | xunit tests for Core. | built + tested |
+| `tests/TurboSkimmer.Windows.Tests/` | xunit tests for App code (OCR, capture, renderer, hotkeys, registry). | built only |
 | `docker/`, `scripts/ci/`, `scripts/release/` | Check image, check scripts, release script. | – |
 
 Put logic in Core whenever it does not need Windows: only Core tests run in Agent Manager's check.
 
 ## Conventions
 
-- C# 12, nullable on, warnings are errors, file-scoped namespaces (`TurboBionica.<Folder>`).
+- C# 14 on .NET 10, nullable on, warnings are errors, file-scoped namespaces (`TurboSkimmer.<Folder>`).
 - `sealed` classes by default; `record` / `readonly record struct` for data. Short methods. Comments say why.
 - Core is pure and deterministic: no Windows, WPF, WinForms, System.Drawing or file I/O except
   `SettingsStore` (which takes its path as a parameter).
 - Coordinates are physical pixels: `PixelRect` (int X, Y, Width, Height; Right and Bottom are exclusive).
   Use DIPs only inside WPF windows (settings window).
 - `PixelBuffer` is BGRA, 8 bits per channel, top-down, with an explicit stride.
-- P/Invoke: one partial class `Native` in `src/TurboBionica.App/Interop/`, one file per area:
+- P/Invoke: one partial class `Native` in `src/TurboSkimmer.App/Interop/`, one file per area:
   `Native.Capture.cs` (T4), `Native.Window.cs` (T6), `Native.Input.cs` (T7). Add to your area's file.
   Use `DllImport` with `SetLastError = true` where you read the error.
 - Async: no `async void` except event handlers, and those catch and log every exception.
@@ -60,7 +70,7 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 - Tests: xunit 2, names `Method_Condition_Result`, table tests with `[Theory]` where it fits.
 - Do not add NuGet packages. The check has no network, so every package must be in the check image.
   If you need one, explain why in your report; the manager plans a devops task.
-- Keep the TFMs in `Directory.Build.props` properties. Never write `net8.0` in a project file.
+- Keep the TFMs in `Directory.Build.props` properties. Never write `net10.0` in a project file.
 
 ## Safety rules for your work on this PC
 
@@ -68,8 +78,8 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
   capture the user's screen, and do not take common hotkeys. Verify with offscreen rendering
   (`RenderTargetBitmap`), the self-test and the Windows tests. The user runs `docs/MANUAL-TESTS.md`.
 - Tests that register a hotkey use an unusual combination (for example Ctrl+Alt+Shift+F23) and unregister it.
-- Tests never write the real `%AppData%\TurboBionica` folder or the real `HKCU\...\Run` key: inject a temp
-  folder and a test registry key (`HKCU\Software\TurboBionica.Tests\<guid>`), and delete them afterwards.
+- Tests never write the real `%AppData%\TurboSkimmer` folder or the real `HKCU\...\Run` key: inject a temp
+  folder and a test registry key (`HKCU\Software\TurboSkimmer.Tests\<guid>`), and delete them afterwards.
 - Privacy (R17): no networking APIs, no image files written (not even in tests), no recognised text in logs
   or exceptions. `PrivacyGuardTests` (T2) scans `src/` and fails on forbidden APIs.
 - Never print or commit tokens or keys.
@@ -119,13 +129,13 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 | File | Who may change it, in this order |
 |------|----------------------------------|
 | `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.gitattributes`, `.gitignore`, `docker/check.Dockerfile`, `scripts/ci/*` | T1, then T12. Others: report the need. |
-| `TurboBionica.sln`, all `*.csproj` | T1 creates them. T9 adds the icon to the App project. T12 may add publish settings. SDK-style projects include new `.cs` files by themselves. |
-| `src/TurboBionica.Core/Settings/AppSettings.cs` | T2 only (it defines every field, also for T8, T10, T11). |
-| `src/TurboBionica.Core/Layout/OverlayLayout.cs`, `OverlayScene.cs` | T5, then T6 (calibration). |
-| `src/TurboBionica.App/Program.cs` | T1 → T6 (`--self-test`) → T7 (app start) → T8 (`--uninstall`). |
-| `src/TurboBionica.App/Tray/TrayIcon.cs` | T7 creates it. T8, T9, T10 each add their part in their own method; do not reformat the file. |
-| `src/TurboBionica.App/Overlay/OverlayController.cs` | T7, then T10. |
-| `src/TurboBionica.App/Overlay/OverlayRenderer.cs` | T6, then T11. |
+| `TurboSkimmer.sln`, all `*.csproj` | T1 creates them. T9 adds the icon to the App project. T12 may add publish settings. SDK-style projects include new `.cs` files by themselves. |
+| `src/TurboSkimmer.Core/Settings/AppSettings.cs` | T2 only (it defines every field, also for T8, T10, T11). |
+| `src/TurboSkimmer.Core/Layout/OverlayLayout.cs`, `OverlayScene.cs` | T5, then T6 (calibration). |
+| `src/TurboSkimmer.App/Program.cs` | T1 → T6 (`--self-test`) → T7 (app start) → T8 (`--uninstall`). |
+| `src/TurboSkimmer.App/Tray/TrayIcon.cs` | T7 creates it. T8, T9, T10 each add their part in their own method; do not reformat the file. |
+| `src/TurboSkimmer.App/Overlay/OverlayController.cs` | T7, then T10. |
+| `src/TurboSkimmer.App/Overlay/OverlayRenderer.cs` | T6, then T11. |
 | `README.md` | T1 (skeleton), T12 (full text). Others: put README notes in the hand-in report. |
 | `docs/MANUAL-TESTS.md` | Every task, only in its own section. |
 | `AGENTS.md`, `docs/PLAN.md` | The manager. T1 and T12 may edit "Build and test" and "Pitfalls". |
@@ -133,8 +143,8 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 ## Definition of done
 
 1. `bash scripts/ci/check.sh` passes. If you changed App code or Windows tests, it passes on Windows too.
-2. New behaviour has automated tests: Core code in `TurboBionica.Core.Tests`, Windows code in
-   `TurboBionica.Windows.Tests`.
+2. New behaviour has automated tests: Core code in `TurboSkimmer.Core.Tests`, Windows code in
+   `TurboSkimmer.Windows.Tests`.
 3. `docs/MANUAL-TESTS.md` has an item for every feature the user can see, in your task's section. Each item
    starts with the task ID (no numbers: tasks run in parallel), then says what to do and what the user sees.
    Example: `- T7: Open Notepad with some text. Press Ctrl+Alt+B. The text gets bold word starts in under a second.`

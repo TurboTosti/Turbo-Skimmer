@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 namespace TurboSkimmer.Tray;
 
 /// <summary>
-/// The tray icon (R18, D7): a WinForms NotifyIcon with a menu (Enabled, Settings…, Exit), the state in its tooltip,
+/// The tray icon (R18, D7): a WinForms NotifyIcon with a menu (Enabled, Live mode, Settings…, Exit), the state in its tooltip,
 /// and balloons for messages (<see cref="IUserNotifier"/>).
 /// </summary>
 /// <remarks>
@@ -25,6 +25,7 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
     private readonly Forms.NotifyIcon _icon;
     private readonly Forms.ContextMenuStrip _menu;
     private readonly Forms.ToolStripMenuItem _enabledItem;
+    private readonly Forms.ToolStripMenuItem _liveItem = new("Live mode");
     private TrayState _state;
     private string? _balloonDetails;
 
@@ -56,6 +57,9 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
     /// <summary>Raised when the user chooses Exit in the menu.</summary>
     public event EventHandler? ExitRequested;
 
+    /// <summary>Raised when the user chooses Live mode in the menu: start live mode, or stop it when it runs.</summary>
+    public event EventHandler? LiveModeRequested;
+
     /// <summary>The state that the icon shows now.</summary>
     public TrayState State => _state;
 
@@ -76,6 +80,7 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
     {
         _state = state ?? throw new ArgumentNullException(nameof(state));
         _enabledItem.Checked = state.Enabled;
+        UpdateLiveModeItem(state);
         _icon.Text = TrayText.Tooltip(state);
         UpdateIcon();
     }
@@ -125,6 +130,7 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
     private void BuildMenu()
     {
         AddEnabledItem();
+        AddLiveModeItem();
         AddSettingsItem();
         _menu.Items.Add(new Forms.ToolStripSeparator());
         AddExitItem();
@@ -148,6 +154,24 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
         {
             Notify($"Turbo Skimmer is {(enabled ? "on" : "off")} now, but it could not save this. After a restart it can be {(enabled ? "off" : "on")} again.", NoticeKind.Warning);
         }
+    }
+
+    /// <summary>Live mode (T10, checkable): raises <see cref="LiveModeRequested"/>. The app starts or stops live mode;
+    /// <see cref="Update"/> sets the check mark from <see cref="TrayState.LiveMode"/>.</summary>
+    private void AddLiveModeItem()
+    {
+        _liveItem.ToolTipText = "Keeps the bold text on the screen while you scroll and read. Press Esc to stop it.";
+        _liveItem.Click += OnLiveModeClicked;
+        _menu.Items.Add(_liveItem);
+    }
+
+    private void OnLiveModeClicked(object? sender, EventArgs e) => LiveModeRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>The check mark shows whether live mode runs. When Turbo Skimmer is off, live mode cannot start.</summary>
+    private void UpdateLiveModeItem(TrayState state)
+    {
+        _liveItem.Checked = state.LiveMode;
+        _liveItem.Enabled = state.Enabled;
     }
 
     /// <summary>Settings…: raises <see cref="SettingsRequested"/>. The settings window (T8) handles it.</summary>

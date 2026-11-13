@@ -112,6 +112,43 @@ public sealed class OverlayWindowTests
     }
 
     [Fact]
+    public void ConcealReveal_BeforeTheFirstPlace_DoNothing()
+    {
+        bool concealed = WithWindow(window =>
+        {
+            window.Conceal();
+            window.Reveal();
+            window.Conceal();
+            return window.IsConcealed;
+        });
+
+        Assert.False(concealed);
+    }
+
+    [Fact]
+    public void ConcealReveal_PlacedHiddenWindow_KeepThePlaceAndTheVisibility()
+    {
+        // The window stays hidden and offscreen: Conceal and Reveal only change its constant alpha.
+        (bool afterConceal, bool afterReveal, bool afterPlace, bool visible, PixelRect bounds) = WithWindow(window =>
+        {
+            window.Place(Offscreen, Bitmap(Offscreen.Width, Offscreen.Height));
+            window.Conceal();
+            bool concealed = window.IsConcealed;
+            window.Reveal();
+            bool revealed = window.IsConcealed;
+            window.Conceal();
+            window.Place(Offscreen, Bitmap(Offscreen.Width, Offscreen.Height));
+            return (concealed, revealed, window.IsConcealed, window.IsVisible, window.Bounds);
+        });
+
+        Assert.True(afterConceal);
+        Assert.False(afterReveal);
+        Assert.False(afterPlace);
+        Assert.False(visible);
+        Assert.Equal(Offscreen, bounds);
+    }
+
+    [Fact]
     public void Methods_OnAnotherThread_ThrowInvalidOperation()
     {
         WithWindow(window =>

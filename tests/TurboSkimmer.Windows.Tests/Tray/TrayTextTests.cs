@@ -18,6 +18,16 @@ public sealed class TrayTextTests
         Assert.Equal(expected, TrayText.Tooltip(new TrayState(enabled, hotkey, inUse, lastMs)));
     }
 
+    [Theory]
+    [InlineData(true, false, null, "Turbo Skimmer – live mode on")]
+    [InlineData(true, false, 512.0, "Turbo Skimmer – live mode on\nLast overlay: 512 ms")]
+    [InlineData(true, true, null, "Turbo Skimmer – live mode on")]
+    [InlineData(false, false, null, "Turbo Skimmer – off")]
+    public void Tooltip_LiveMode_SaysLiveModeOn(bool enabled, bool inUse, double? lastMs, string expected)
+    {
+        Assert.Equal(expected, TrayText.Tooltip(new TrayState(enabled, "Ctrl+Alt+B", inUse, lastMs, LiveMode: true)));
+    }
+
     [Fact]
     public void Tooltip_LongestHotkey_FitsTheWindowsLimit()
     {
@@ -29,7 +39,7 @@ public sealed class TrayTextTests
     [Fact]
     public void Balloon_ShortText_IsUnchanged()
     {
-        Assert.Equal("Live mode is not available yet.", TrayText.Balloon("Live mode is not available yet.", out bool cut));
+        Assert.Equal("Turbo Skimmer found no text to redraw on the screen.", TrayText.Balloon("Turbo Skimmer found no text to redraw on the screen.", out bool cut));
         Assert.False(cut);
     }
 

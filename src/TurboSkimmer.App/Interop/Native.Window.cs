@@ -135,6 +135,11 @@ internal static partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool GetWindowDisplayAffinity(nint window, out uint affinity);
 
+    /// <summary>DwmFlush (T10): waits until the desktop window manager composed the next frame, so a screen
+    /// capture after it sees the latest window changes.</summary>
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmFlush();
+
     /// <summary>The 64-bit export. Turbo Skimmer runs as a 64-bit process (D9: win-x64).</summary>
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     internal static extern nint GetWindowLongPtr(nint window, int index);

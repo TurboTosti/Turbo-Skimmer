@@ -295,17 +295,213 @@ public sealed class OverlayControllerTests
     }
 
     [Fact]
-    public void ToggleLive_Always_SaysLiveModeIsNotAvailableYet()
+    public void ToggleLive_Idle_StartsLiveModeWithAnEscapeOnlyWatch()
     {
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
+            var shown = new List<OverlayTimings>();
+            rig.Controller.OverlayShown += (_, timings) => shown.Add(timings);
 
             rig.Controller.ToggleLive();
 
-            Assert.Equal([("Live mode is not available yet.", NoticeKind.Info)], rig.Notifier.Messages);
-            Assert.Equal(OverlayState.Idle, rig.Controller.State);
+            Assert.Equal(OverlayState.Live, rig.Controller.State);
+            Assert.True(rig.Controller.Live.IsRunning);
+            Assert.True(rig.Watcher.IsEscapeOnly);
+            Assert.Empty(rig.Watcher.Starts);
+            Assert.Equal([rig.Screen.Monitor], rig.Surface.Shown);
+            Assert.Single(shown);
+            Assert.Same(shown[0], rig.Controller.LastTimings);
+            Assert.Empty(rig.Notifier.Messages);
         });
+    }
+
+    [Fact]
+    public void ToggleLive_Live_StopsLiveModeAtOnce()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.ToggleLive();
+
+            rig.Controller.ToggleLive();
+
+            AssertLiveStopped(rig);
+        });
+    }
+
+    [Fact]
+    public void Toggle_Live_StopsLiveModeAndShowsNoStaticOverlay()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.ToggleLive();
+            int located = rig.Screen.Located.Count;
+
+            rig.Controller.Toggle();
+
+            AssertLiveStopped(rig);
+            Assert.Equal(located, rig.Screen.Located.Count);
+            Assert.Empty(rig.Watcher.Starts);
+        });
+    }
+
+    [Fact]
+    public void Escape_Live_StopsLiveMode()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.ToggleLive();
+
+            rig.Watcher.Raise(DismissReason.Escape);
+
+            AssertLiveStopped(rig);
+        });
+    }
+
+    [Fact]
+    public void Reset_Live_StopsLiveMode()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.ToggleLive();
+
+            rig.Controller.Reset();
+
+            AssertLiveStopped(rig);
+        });
+    }
+
+    [Fact]
+    public void Dispose_Live_StopsLiveMode()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.ToggleLive();
+
+            rig.Controller.Dispose();
+
+            AssertLiveStopped(rig);
+        });
+    }
+
+    [Fact]
+    public void ToggleLive_Showing_ClosesTheStaticOverlayFirst()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.Toggle();
+            Assert.Equal(OverlayState.Showing, rig.Controller.State);
+            rig.Journal.Clear();
+
+            rig.Controller.ToggleLive();
+
+            Assert.Equal(OverlayState.Live, rig.Controller.State);
+            Assert.Equal("hide", rig.Journal[0]);
+            Assert.Equal(1, rig.Watcher.Stops);
+            Assert.True(rig.Watcher.IsEscapeOnly);
+        });
+    }
+
+    [Fact]
+    public void ToggleLive_Busy_CancelsTheRunAndOnlyLiveModeShows()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            var staticOcr = new TaskCompletionSource<OcrPage>();
+            rig.Ocr.Pending = staticOcr;
+            rig.Controller.Toggle();
+            CancellationToken staticRun = rig.Ocr.LastToken;
+            // Live mode's OCR call ends at once. (One task source per caller: the TPL runs a second await
+            // continuation of the same task asynchronously.)
+            rig.Ocr.Pending = null;
+
+            rig.Controller.ToggleLive();
+
+            Assert.True(staticRun.IsCancellationRequested);
+            Assert.Equal(OverlayState.Live, rig.Controller.State);
+            Assert.Single(rig.Surface.Shown);
+
+            // The cancelled static run ends later and shows nothing.
+            staticOcr.SetResult(new OcrPage(200, 100, []));
+            Assert.Equal(OverlayState.Live, rig.Controller.State);
+            Assert.Equal(1, rig.Renderer.Calls);
+            Assert.Single(rig.Surface.Shown);
+            Assert.True(rig.Controller.LastRun.IsCompletedSuccessfully);
+        });
+    }
+
+    [Fact]
+    public void LiveMode_OcrUnavailable_GoesIdleWithItsMessage()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            var error = OcrUnavailableException.MissingLanguage("de-DE", "German (Germany)");
+            rig.Ocr.Error = error;
+
+            rig.Controller.ToggleLive();
+
+            Assert.Equal(OverlayState.Idle, rig.Controller.State);
+            Assert.False(rig.Controller.Live.IsRunning);
+            Assert.False(rig.Watcher.IsWatching);
+            Assert.Equal([(error.Message, NoticeKind.Warning)], rig.Notifier.Messages);
+            (string message, Exception? logged) = Assert.Single(rig.Log.Entries);
+            Assert.StartsWith("Live mode failed at the Ocr stage (OcrUnavailableException", message, StringComparison.Ordinal);
+            Assert.Same(error, logged);
+        });
+    }
+
+    [Fact]
+    public void LiveMode_RenderError_GoesIdleWithTheShowMessage()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.ToggleLive();
+            rig.Renderer.Error = new InvalidOperationException("The font is missing.");
+            rig.Screen.Pixels = rect => TestFrames.Page(rect.Width, rect.Height, seed: 2);
+
+            rig.Clock.AdvanceMs(500);
+
+            Assert.Equal(OverlayState.Idle, rig.Controller.State);
+            Assert.Equal([(OverlayController.ShowFailedMessage, NoticeKind.Error)], rig.Notifier.Messages);
+            Assert.False(rig.Surface.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void LiveMode_EachNewFrame_UpdatesTheLastTimings()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            int shown = 0;
+            rig.Controller.OverlayShown += (_, _) => shown++;
+            rig.Controller.ToggleLive();
+            OverlayTimings? first = rig.Controller.LastTimings;
+            rig.Screen.Pixels = rect => TestFrames.Page(rect.Width, rect.Height, seed: 3);
+
+            rig.Clock.AdvanceMs(500);
+
+            Assert.Equal(2, shown);
+            Assert.NotSame(first, rig.Controller.LastTimings);
+        });
+    }
+
+    private static void AssertLiveStopped(ControllerRig rig)
+    {
+        Assert.Equal(OverlayState.Idle, rig.Controller.State);
+        Assert.False(rig.Controller.Live.IsRunning);
+        Assert.False(rig.Surface.IsVisible);
+        Assert.False(rig.Watcher.IsWatching);
+        Assert.True(rig.Controller.Live.LoopTask.IsCompletedSuccessfully);
     }
 
     [Fact]

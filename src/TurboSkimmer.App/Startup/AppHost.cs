@@ -118,8 +118,10 @@ internal sealed class AppHost : IDisposable
         _hotkeys.MainPressed += OnMainPressed;
         _hotkeys.LivePressed += OnLivePressed;
         _controller.OverlayShown += OnOverlayShown;
+        _controller.StateChanged += OnControllerStateChanged;
         _tray.SettingsRequested += OnSettingsRequested;
         _tray.ExitRequested += OnExitRequested;
+        _tray.LiveModeRequested += OnLiveModeRequested;
         if (loaded.Warnings.Count > 0)
         {
             _tray.Notify(string.Join(' ', loaded.Warnings), NoticeKind.Warning);
@@ -144,8 +146,10 @@ internal sealed class AppHost : IDisposable
         _hotkeys.MainPressed -= OnMainPressed;
         _hotkeys.LivePressed -= OnLivePressed;
         _controller.OverlayShown -= OnOverlayShown;
+        _controller.StateChanged -= OnControllerStateChanged;
         _tray.SettingsRequested -= OnSettingsRequested;
         _tray.ExitRequested -= OnExitRequested;
+        _tray.LiveModeRequested -= OnLiveModeRequested;
         DisposeSafely(_controller);
         foreach (IDisposable part in _owned)
         {
@@ -185,7 +189,8 @@ internal sealed class AppHost : IDisposable
     {
         AppSettings settings = _settings.Current;
         bool inUse = settings.Enabled && _hotkeys.Current is { Main.IsOk: false };
-        _tray.Update(new TrayState(settings.Enabled, settings.Hotkey, inUse, _controller.LastTimings?.TotalMs));
+        _tray.Update(new TrayState(settings.Enabled, settings.Hotkey, inUse, _controller.LastTimings?.TotalMs,
+            _controller.State == OverlayState.Live));
     }
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
@@ -255,6 +260,17 @@ internal sealed class AppHost : IDisposable
         {
             _log.Write("Could not update the start-with-Windows path.", error);
             _tray.Notify("Turbo Skimmer could not update Start with Windows. Open Settings and save to try again.", NoticeKind.Warning);
+        }
+    }
+    /// <summary>The tray shows whether live mode runs (tooltip and check mark).</summary>
+    private void OnControllerStateChanged(object? sender, EventArgs e) => UpdateTray();
+
+    /// <summary>The tray Live mode item. When Turbo Skimmer is off, live mode does not start.</summary>
+    private void OnLiveModeRequested(object? sender, EventArgs e)
+    {
+        if (_settings.Current.Enabled)
+        {
+            _controller.ToggleLive();
         }
     }
 

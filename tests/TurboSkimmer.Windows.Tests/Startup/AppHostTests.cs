@@ -38,7 +38,7 @@ public sealed class AppHostTests : IDisposable
             Assert.Equal($"Turbo Skimmer – {Key("F13")}", rig.Tray.TooltipText);
             Assert.Empty(rig.MessageBoxes);
             Assert.Equal(1, rig.WarmUps);
-            Assert.True(((Forms.ToolStripMenuItem)rig.Tray.MenuItems[0]).Checked);
+            Assert.True(rig.Tray.Item("Enabled").Checked);
         });
     }
 
@@ -72,7 +72,7 @@ public sealed class AppHostTests : IDisposable
             rig.Host.Start();
             rig.Controller.Controller.Toggle();
             Assert.Equal(OverlayState.Showing, rig.Controller.Controller.State);
-            var enabledItem = (Forms.ToolStripMenuItem)rig.Tray.MenuItems[0];
+            var enabledItem = rig.Tray.Item("Enabled");
 
             enabledItem.PerformClick();
 
@@ -107,7 +107,7 @@ public sealed class AppHostTests : IDisposable
     }
 
     [Fact]
-    public void Hotkeys_MainAndLive_ToggleTheOverlayAndShowTheLiveMessage()
+    public void Hotkeys_MainAndLive_ToggleTheOverlayAndLiveMode()
     {
         WriteSettings(new AppSettings { Hotkey = Key("F13"), LiveHotkey = Key("F14") });
         StaRunner.Run(() =>
@@ -121,12 +121,83 @@ public sealed class AppHostTests : IDisposable
             Assert.Equal(OverlayState.Showing, rig.Controller.Controller.State);
             Assert.Matches(@"^Turbo Skimmer – Ctrl\+Shift\+Win\+F13\nLast overlay: \d+ ms$", rig.Tray.TooltipText);
 
+            // The live hotkey closes the static overlay and starts live mode.
             TestNative.SendMessage(rig.Hotkeys.Handle, Native.WmHotkey, HotkeyService.LiveId, 0);
+
+            Assert.Equal(OverlayState.Live, rig.Controller.Controller.State);
+            Assert.StartsWith("Turbo Skimmer – live mode on", rig.Tray.TooltipText, StringComparison.Ordinal);
+            Assert.True(rig.Tray.Item("Live mode").Checked);
+
+            // The main hotkey stops live mode and shows no static overlay.
             TestNative.SendMessage(rig.Hotkeys.Handle, Native.WmHotkey, HotkeyService.MainId, 0);
 
             Assert.Equal(OverlayState.Idle, rig.Controller.Controller.State);
-            // The rig's controller uses a fake notifier; in the app, the tray icon is the controller's notifier.
-            Assert.Contains(rig.Controller.Notifier.Messages, m => m.Text == OverlayController.LiveModeNotAvailableMessage);
+            Assert.False(rig.Controller.Surface.IsVisible);
+            Assert.False(rig.Tray.Item("Live mode").Checked);
+            Assert.StartsWith($"Turbo Skimmer – {Key("F13")}", rig.Tray.TooltipText, StringComparison.Ordinal);
+            Assert.Empty(rig.Controller.Notifier.Messages);
+        });
+    }
+
+    [Fact]
+    public void TrayLiveModeItem_Click_StartsAndStopsLiveMode()
+    {
+        WriteSettings(new AppSettings { Hotkey = Key("F15"), LiveHotkey = Key("F16") });
+        StaRunner.Run(() =>
+        {
+            using Rig rig = new(SettingsPath);
+            rig.Host.Start();
+
+            rig.Tray.Item("Live mode").PerformClick();
+
+            Assert.Equal(OverlayState.Live, rig.Controller.Controller.State);
+            Assert.True(rig.Controller.Watcher.IsEscapeOnly);
+
+            rig.Tray.Item("Live mode").PerformClick();
+
+            Assert.Equal(OverlayState.Idle, rig.Controller.Controller.State);
+            Assert.False(rig.Controller.Controller.Live.IsRunning);
+        });
+    }
+
+    [Fact]
+    public void TrayEnabledItem_DisableWhileLive_StopsLiveMode()
+    {
+        WriteSettings(new AppSettings { Hotkey = Key("F17"), LiveHotkey = Key("F18") });
+        StaRunner.Run(() =>
+        {
+            using Rig rig = new(SettingsPath);
+            rig.Host.Start();
+            rig.Controller.Controller.ToggleLive();
+
+            rig.Tray.Item("Enabled").PerformClick();
+
+            Assert.Equal(OverlayState.Idle, rig.Controller.Controller.State);
+            Assert.False(rig.Controller.Controller.Live.IsRunning);
+            Assert.False(rig.Controller.Surface.IsVisible);
+            Assert.False(rig.Tray.Item("Live mode").Checked);
+            Assert.False(rig.Tray.Item("Live mode").Enabled);
+
+            // Off: the Live mode item cannot start live mode.
+            rig.Tray.Item("Live mode").PerformClick();
+            Assert.Equal(OverlayState.Idle, rig.Controller.Controller.State);
+        });
+    }
+
+    [Fact]
+    public void Dispose_WhileLive_StopsLiveMode()
+    {
+        WriteSettings(new AppSettings { Hotkey = Key("F19"), LiveHotkey = Key("F20") });
+        StaRunner.Run(() =>
+        {
+            var rig = new Rig(SettingsPath);
+            rig.Host.Start();
+            rig.Controller.Controller.ToggleLive();
+
+            rig.Dispose();
+
+            Assert.False(rig.Controller.Controller.Live.IsRunning);
+            Assert.False(rig.Controller.Surface.IsVisible);
         });
     }
 
@@ -160,15 +231,42 @@ public sealed class AppHostTests : IDisposable
             rig.Host.PresentSettings = windows.Add;
             rig.Host.Start();
 
-            rig.Tray.MenuItems[1].PerformClick();
-            rig.Tray.MenuItems[1].PerformClick();
+            rig.Tray.Item("Settings…").PerformClick();
+            rig.Tray.Item("Settings…").PerformClick();
 
             Assert.Equal(2, windows.Count);
             Assert.Same(windows[0], windows[1]);
             Assert.False(windows[0].IsVisible);
             windows[0].Close();
-            rig.Tray.MenuItems[1].PerformClick();
+            rig.Tray.Item("Settings…").PerformClick();
             Assert.NotSame(windows[0], windows[2]);
+        });
+    }
+
+    [Fact]
+    public void SettingsItem_WhileLive_StopsLiveModeBeforePresentingSettings()
+    {
+        WriteSettings(new AppSettings { Hotkey = Key("F15"), LiveHotkey = Key("F16") });
+        StaRunner.Run(() =>
+        {
+            using Rig rig = new(SettingsPath);
+            bool presented = false;
+            rig.Host.PresentSettings = window =>
+            {
+                Assert.Equal(OverlayState.Idle, rig.Controller.Controller.State);
+                Assert.False(rig.Controller.Controller.Live.IsRunning);
+                Assert.False(rig.Controller.Surface.IsVisible);
+                Assert.False(rig.Tray.Item("Live mode").Checked);
+                Assert.False(window.IsVisible);
+                presented = true;
+            };
+            rig.Host.Start();
+            rig.Tray.Item("Live mode").PerformClick();
+            Assert.Equal(OverlayState.Live, rig.Controller.Controller.State);
+
+            rig.Tray.Item("Settings…").PerformClick();
+
+            Assert.True(presented);
         });
     }
 
@@ -181,7 +279,7 @@ public sealed class AppHostTests : IDisposable
             using Rig rig = new(SettingsPath);
             rig.Host.Start();
 
-            rig.Tray.MenuItems[3].PerformClick();
+            rig.Tray.Item("Exit").PerformClick();
 
             Assert.Equal(1, rig.Shutdowns);
         });

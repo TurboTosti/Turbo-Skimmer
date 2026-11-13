@@ -9,7 +9,8 @@ namespace TurboSkimmer.Overlay;
 /// <summary>
 /// Watches the close triggers of the overlay (R8, R9, D4) with a low-level mouse hook, a low-level keyboard hook
 /// and WinEvent hooks. The hooks exist only between <see cref="Start"/> and <see cref="Stop"/>: while a capture
-/// runs and while the overlay is visible.
+/// runs and while the overlay is visible. In live mode (<see cref="StartEscapeOnly"/>), only the keyboard hook
+/// exists, and only Esc stops live mode.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -94,22 +95,17 @@ internal sealed class DismissWatcher : IDismissWatcher, IDisposable
     /// <summary>The number of WinEvent hooks that exist now.</summary>
     internal int WinEventHookCount => _winEventHooks.Count;
 
+    /// <summary>True while the watch reacts only to Esc (live mode).</summary>
+    internal bool IsEscapeOnly { get; private set; }
+
     /// <inheritdoc />
     /// <remarks>A second Start first stops the earlier watch.</remarks>
-    public void Start(nint targetWindow)
-    {
-        _dispatcher.VerifyAccess();
-        Stop();
-        _session++;
-        _dismissPosted = false;
-        _targetWindow = targetWindow;
-        RememberHeldKeys();
-        IsWatching = true;
-        if (_installHooks)
-        {
-            InstallHooks(targetWindow);
-        }
-    }
+    public void Start(nint targetWindow) => Begin(targetWindow, escapeOnly: false);
+
+    /// <inheritdoc />
+    /// <remarks>Only the low-level keyboard hook exists: no mouse hook and no WinEvent hook. A second Start first
+    /// stops the earlier watch.</remarks>
+    public void StartEscapeOnly() => Begin(0, escapeOnly: true);
 
     /// <inheritdoc />
     /// <remarks>It removes every hook at once. An event that a callback posted before is dropped.</remarks>
@@ -117,6 +113,7 @@ internal sealed class DismissWatcher : IDismissWatcher, IDisposable
     {
         _dispatcher.VerifyAccess();
         IsWatching = false;
+        IsEscapeOnly = false;
         RemoveHooks();
         _heldAtStart.Clear();
         _targetWindow = 0;
@@ -146,6 +143,12 @@ internal sealed class DismissWatcher : IDismissWatcher, IDisposable
         }
 
         DismissAction action = DismissRules.ForKey(virtualKey, isKeyDown, HeldModifiers(), _registeredHotkeys());
+        if (IsEscapeOnly && action != DismissAction.DismissAndSwallow)
+        {
+            // Live mode: typing and other keys do not stop it.
+            return DismissAction.None;
+        }
+
         if (action != DismissAction.None)
         {
             Post(action == DismissAction.DismissAndSwallow ? DismissReason.Escape : DismissReason.Key);
@@ -157,7 +160,7 @@ internal sealed class DismissWatcher : IDismissWatcher, IDisposable
     /// <summary>Decides about one low-level mouse message and posts the close event. The mouse hook calls it.</summary>
     internal DismissAction OnMouse(int message)
     {
-        if (!IsWatching)
+        if (!IsWatching || IsEscapeOnly)
         {
             return DismissAction.None;
         }
@@ -174,7 +177,7 @@ internal sealed class DismissWatcher : IDismissWatcher, IDisposable
     /// <summary>Decides about one WinEvent and posts the close event. The WinEvent hooks call it.</summary>
     internal void OnWinEvent(uint eventType, nint window, int objectId, int childId)
     {
-        if (!IsWatching)
+        if (!IsWatching || IsEscapeOnly)
         {
             return;
         }
@@ -189,6 +192,22 @@ internal sealed class DismissWatcher : IDismissWatcher, IDisposable
         if (reason is { } found)
         {
             Post(found);
+        }
+    }
+
+    private void Begin(nint targetWindow, bool escapeOnly)
+    {
+        _dispatcher.VerifyAccess();
+        Stop();
+        _session++;
+        _dismissPosted = false;
+        _targetWindow = targetWindow;
+        RememberHeldKeys();
+        IsWatching = true;
+        IsEscapeOnly = escapeOnly;
+        if (_installHooks)
+        {
+            InstallHooks(targetWindow, escapeOnly);
         }
     }
 
@@ -239,13 +258,18 @@ internal sealed class DismissWatcher : IDismissWatcher, IDisposable
         });
     }
 
-    private void InstallHooks(nint targetWindow)
+    private void InstallHooks(nint targetWindow, bool escapeOnly)
     {
         nint module = Native.GetModuleHandle(null);
         _keyboardHook = Native.SetWindowsHookEx(Native.WhKeyboardLl, _keyboardProcedure, module, 0);
         if (_keyboardHook == 0)
         {
             _log($"Windows did not set the keyboard hook (error {Marshal.GetLastWin32Error()}). Esc and other keys do not close the overlay; the hotkey does.");
+        }
+
+        if (escapeOnly)
+        {
+            return;
         }
 
         _mouseHook = Native.SetWindowsHookEx(Native.WhMouseLl, _mouseProcedure, module, 0);

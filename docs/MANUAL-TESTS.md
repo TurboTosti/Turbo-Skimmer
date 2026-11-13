@@ -82,7 +82,18 @@ what you should see.
 (no items yet)
 
 ## T10 Live mode
-(no items yet)
+- T10: Start Turbo Skimmer. Open a long web page in a browser. Press Ctrl+Alt+Shift+B. In about a second, the words get bold starts. Point at the tray icon: the tooltip is "Turbo Skimmer – live mode on", with "Last overlay: N ms" on a second line. Right-click the tray icon: "Live mode" has a check mark.
+- T10: Scroll the page with the mouse wheel. The bold text disappears as soon as the page moves (within about half a second). Stop scrolling: the bold text comes back on the new text within about a second, and it covers the text exactly.
+- T10: While live mode is on, click a link or a button on the page. The click works as usual and live mode stays on. Select text with the mouse: the selection works. Type in a text box on the page: the letters appear, and live mode stays on.
+- T10: While live mode is on, switch to another window with Alt+Tab. Live mode stays on and follows the screen.
+- T10: While live mode is on, press Esc. Live mode stops at once: the bold text disappears, and the tooltip shows "Turbo Skimmer – Ctrl+Alt+B" again. Esc does not reach the browser (for example, a video in full screen stays in full screen).
+- T10: Start live mode again with Ctrl+Alt+Shift+B, and press Ctrl+Alt+Shift+B again. Live mode stops. Start it again and press Ctrl+Alt+B: live mode stops, and no still overlay appears.
+- T10: Start live mode with the tray menu: right-click the tray icon and click "Live mode". Live mode starts. Click "Live mode" again: it stops.
+- T10: Start live mode, then click "Enabled" in the tray menu. Live mode stops at once, and "Live mode" is grey in the menu. Click "Enabled" again. Start live mode again, then click "Exit": live mode stops and Turbo Skimmer ends.
+- T10: No ghost text. Start live mode on a page with text and wait 10 seconds without moving anything. The bold text stays sharp and in place: there is no doubled, blurred or thicker text, and it does not flicker. (Turbo Skimmer never reads its own overlay.)
+- T10: Screenshot check. While live mode is on, press Win+Shift+S and take a screenshot of an area with bold text, then paste it into Paint. The screenshot shows the original text without the bold overlay.
+- T10: Capture exclusion test. While you use the PC (the display must be on), run `dotnet test tests/TurboSkimmer.Windows.Tests -c Release --filter "FullyQualifiedName~CaptureExclusionTests" --logger "console;verbosity=detailed"` in Git Bash. A small coloured square flashes in the top-left corner of the main monitor for a moment. The output shows `Pattern in the capture: excluded 0 %, not excluded (control) 100 %` (or values close to these), and the test passes. If the output says `SKIPPED`, the display was off or locked: run it again while you use the PC.
+- T10: Active window only. Exit Turbo Skimmer, set `"scope": "activeWindow"` in `%AppData%\TurboSkimmer\settings.json` and start Turbo Skimmer again. Start live mode on a browser window that does not fill the screen. Only the text in that window gets bold starts. Click another window with text: within about a second the bold text moves to that window. Set `"scope": "monitorUnderMouse"` again afterwards.
 
 ## T11 Dim/focus option
 - T11: Turn on 'Dim parts without text' in Settings, or set "dimEnabled": true in settings.json before starting Turbo Skimmer. Press the hotkey on a page with text. Areas without text get darker. Text areas stay bright.

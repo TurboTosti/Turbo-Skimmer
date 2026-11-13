@@ -1,0 +1,10 @@
+# Normalise text files. The PC uses core.autocrlf=true.
+* text=auto
+
+# Shell scripts run in the Linux check: a CRLF script fails there.
+*.sh text eol=lf
+
+# Binary assets: never convert line endings.
+*.ico binary
+*.png binary
+*.zip binary

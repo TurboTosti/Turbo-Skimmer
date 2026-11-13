@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure logic, no Windows APIs: it builds and its tests run in Agent Manager's Linux check. -->
+  <PropertyGroup>
+    <TargetFramework>$(TbCoreTfm)</TargetFramework>
+    <RootNamespace>TurboSkimmer</RootNamespace>
+  </PropertyGroup>
+</Project>

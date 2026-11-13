@@ -10,19 +10,26 @@ Brief: `docs/brief/bold-reader-prompt.md`.
 bash scripts/ci/check.sh
 ```
 
-- It restores, builds the whole solution (Release) and runs every automated test. It exits non-zero on any
-  failure. It also fails when a test project runs zero tests.
+- This is THE build-and-test command. It restores and builds `TurboSkimmer.sln` (Release, warnings are errors)
+  and runs every automated test. Each step prints its command. Any failure gives a non-zero exit code.
+- It reads the test counts from a TRX file per test project. A test project that runs zero tests fails the
+  check (`dotnet test` itself exits 0 when it finds no tests).
 - Agent Manager runs it in a Linux container (`docker/check.Dockerfile`): as user 1000, in `/work`, on a fresh
   copy of the source without `.git`, with no network. There it builds all four projects and runs
-  `TurboBionica.Core.Tests`. It cannot run `TurboBionica.Windows.Tests`, so it prints a `SKIPPED` line for them.
-- On Windows (Git Bash) the same command also runs `TurboBionica.Windows.Tests`. If you change
-  `src/TurboBionica.App` or `tests/TurboBionica.Windows.Tests`, run it on Windows before you hand in.
-- To repeat Agent Manager's Linux check on this PC: `bash scripts/ci/check-in-docker.sh`.
-- Run from source: `dotnet run --project src/TurboBionica.App`.
-- Self-test (no window, no screen capture): `dotnet run --project src/TurboBionica.App -- --self-test`.
+  `TurboSkimmer.Core.Tests`. It cannot run `TurboSkimmer.Windows.Tests`, so it prints
+  `SKIPPED: TurboSkimmer.Windows.Tests needs Windows`.
+- On Windows (Git Bash) the same command also runs `TurboSkimmer.Windows.Tests`. If you change
+  `src/TurboSkimmer.App` or `tests/TurboSkimmer.Windows.Tests`, run it on Windows before you hand in.
+- To repeat Agent Manager's Linux check on this PC: `bash scripts/ci/check-in-docker.sh`. It builds the image
+  (tag `turboskimmer-check:local`), copies the source without `.git`, `bin` and `obj` to a temp folder, and runs
+  `check.sh` there with `--network none --user 1000:1000`.
+- Test results go to `TestResults/<project>/<project>.trx` (git-ignored).
+- Run from source: `dotnet run --project src/TurboSkimmer.App`.
+- Version: `TurboSkimmer.exe --version` prints the version (from `Directory.Build.props`) and exits 0.
+- Self-test (no window, no screen capture, T6): `dotnet run --project src/TurboSkimmer.App -- --self-test`.
 - Release zip (T12): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`.
-
-T1 makes these scripts and records its findings (XAML on Linux, apphost warnings) in "Pitfalls" below.
+- Namespaces: the root namespace of Core and App is `TurboSkimmer`, so a folder gives `TurboSkimmer.<Folder>`
+  (for example `TurboSkimmer.Overlay`). The WPF application class is `TurboSkimmer.App`.
 
 ## Code map
 
@@ -73,6 +80,21 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
   script fails in the Linux check.
 - **Offline check.** NuGet audit needs the network: `NuGetAudit` is off in `Directory.Build.props`. Every
   package version is pinned; the image pre-loads exactly those versions.
+- **WPF on Linux (T1 finding).** WPF XAML compiles on Linux with `EnableWindowsTargeting`: the check builds
+  `App.xaml` with SDK 10.0.203 without warnings. `.xaml` files are allowed. The Linux restore downloads the
+  WindowsDesktop and Windows SDK targeting packs; the check image pre-loads them.
+- **Apphost on Linux (T1 finding).** The Linux build shows no NETSDK1074 and no other warning. It does not make
+  `TurboSkimmer.exe` (only `TurboSkimmer.dll`). Build and run the exe on Windows only. Do not publish with a
+  `win-x64` RuntimeIdentifier in the check: that makes the SDK customise a Windows apphost on Linux.
+- **New package or SDK = new image.** The check image pre-loads exactly the versions in
+  `Directory.Packages.props`, with SDK `10.0.203`. A new or changed package fails the offline restore until the
+  devops task updates `docker/check.Dockerfile` and the user approves the new image.
+- **WFO0003.** With `UseWindowsForms`, the WinForms analyzer wants the DPI mode in `ApplicationHighDpiMode`
+  instead of `app.manifest`. WPF reads the manifest, so the App project suppresses only WFO0003.
+- **Exe main.** `Program.Main` is the entry point (`StartupObject`). `App.xaml` is an ApplicationDefinition,
+  so WPF also generates a `Main`; it is not used. Call `app.InitializeComponent()` before `app.Run()`.
+- **App versus namespace.** In a namespace outside `TurboSkimmer` (for example `TurboSkimmer.Windows.Tests`),
+  write `TurboSkimmer.App` for the application class.
 - **WPF and WinForms together.** Names clash (`Application`, `MessageBox`, `Color`, `Point`, `Brush`). The
   App project removes the WinForms and System.Drawing global usings. Use aliases where you need both.
 - **DPI.** The process is PerMonitorV2 (`app.manifest`). `GetCursorPos`, `GetMonitorInfo`, DWM frame bounds,

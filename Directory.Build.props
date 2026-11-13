@@ -1,0 +1,28 @@
+<Project>
+  <!--
+    Shared build settings for every project. The target frameworks live ONLY here:
+    a change of .NET version is one edit in this file (plus global.json and docker/check.Dockerfile).
+  -->
+  <PropertyGroup>
+    <TbCoreTfm>net10.0</TbCoreTfm>
+    <TbWindowsTfm>net10.0-windows10.0.19041.0</TbWindowsTfm>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>10.0</AnalysisLevel>
+    <Deterministic>true</Deterministic>
+    <!-- NuGet audit downloads vulnerability data. The check has no network. -->
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Product>Turbo Skimmer</Product>
+    <!-- Keep the informational version equal to Version (no "+commit" suffix), so the build does not depend on .git. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

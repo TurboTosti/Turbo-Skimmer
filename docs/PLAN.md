@@ -255,3 +255,14 @@ text do not agree, do what the note says.
   - In `src/TurboSkimmer.App/Diagnostics/SelfTest.cs`, the summary and remarks of `OverlayPixels.CoverError`
     are above `StrongestInk`. Move them to `CoverError`, so each member has one summary. If T11 does not
     change `SelfTest.cs`, T12 does this.
+- **T12: cleanups from the T6 and T11 reviews.** Do these in T12 (no new task):
+  - `ScreenCaptureTests.Capture_64x64AtPrimaryTopLeft`: if the capture fails with "Access is denied", return
+    early and print `SKIPPED: screen capture is not accessible` (AGENTS.md, safety rules). Do not add a package.
+  - `OverlayRenderer.cs`: change the `DrawDimLayer` summary ("T11 adds the drawing; until then it draws
+    nothing") and remove the old "T11 fills this method" banner.
+  - Move `tests/TurboSkimmer.Core.Tests/DimMaskTests.cs` to `tests/TurboSkimmer.Core.Tests/Layout/`.
+  - `SelfTest.cs`: move the `OverlayPixels.CoverError` doc comments from `StrongestInk` to `CoverError`.
+- **Codex workers: known Windows failure in the sandbox (T11 review).** In the Codex sandbox,
+  `ScreenCaptureTests.Capture_64x64AtPrimaryTopLeft` fails with "Access is denied". Until T12 changes the test,
+  report this one failure and do not change the test. A Claude worker or T12 `package.ps1` runs the full
+  Windows check outside the sandbox.

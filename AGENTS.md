@@ -78,6 +78,10 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 - You work on the user's PC while the user uses it. Do not show windows or overlays on the screen, do not
   capture the user's screen, and do not take common hotkeys. Verify with offscreen rendering
   (`RenderTargetBitmap`), the self-test and the Windows tests. The user runs `docs/MANUAL-TESTS.md`.
+- One exception (manager decision, T11 review): a Windows test may read at most a 64x64 screen area into memory
+  to test `BitBlt`. It checks only the size and the alpha. It never saves, logs or reads the content.
+  If the capture fails with "Access is denied" (a sandbox), the test passes and prints
+  `SKIPPED: screen capture is not accessible`.
 - Tests that register a hotkey use an unusual combination (for example Ctrl+Alt+Shift+F23) and unregister it.
 - Tests never write the real `%AppData%\TurboSkimmer` folder or the real `HKCU\...\Run` key: inject a temp
   folder and a test registry key (`HKCU\Software\TurboSkimmer.Tests\<guid>`), and delete them afterwards.

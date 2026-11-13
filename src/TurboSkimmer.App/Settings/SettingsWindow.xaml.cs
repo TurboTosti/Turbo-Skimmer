@@ -28,6 +28,7 @@ internal partial class SettingsWindow : Window
         _hotkeys = hotkeys;
         _log = log;
         InitializeComponent();
+        Icon = Assets.AppIcons.LoadWindowIcon();
         MaxHeight = SystemParameters.WorkArea.Height;
         MinHeight = Math.Min(MinHeight, MaxHeight);
         Height = Math.Min(Height, MaxHeight);

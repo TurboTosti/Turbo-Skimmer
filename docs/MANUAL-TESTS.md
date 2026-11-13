@@ -21,7 +21,7 @@ what you should see.
 (no items yet)
 
 ## T5 Overlay layout
-(no items yet)
+- T5: No manual check. T5 adds only Core logic (the font size, baseline and width fit of each redrawn word, the cover rectangles, the word colours and the capture region) and no feature you can see yet. Automated tests in `TurboSkimmer.Core.Tests` cover it. You see its effect later when the overlay lines up with the text (T6, T7) and when the "active window only" scope captures only the window (T7, T8).
 
 ## T6 Overlay renderer, overlay window, self-test
 (no items yet)

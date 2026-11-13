@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(TbWindowsTfm)</TargetFramework>
+    <AssemblyName>TurboSkimmer</AssemblyName>
+    <RootNamespace>TurboSkimmer</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Lets the Linux check build this Windows project. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Program.Main handles the command line; the Main that WPF generates for App.xaml is not used. -->
+    <StartupObject>TurboSkimmer.Program</StartupObject>
+    <!--
+      WFO0003 (WinForms analyzer) wants DPI mode in ApplicationHighDpiMode instead of the manifest.
+      That property only works through WinForms ApplicationConfiguration.Initialize(), which this WPF app
+      does not call. WPF reads DPI awareness from app.manifest (PerMonitorV2), so the manifest is right here.
+    -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF and WinForms names clash (Application, MessageBox, Color, Point, Brush). WinForms is only for NotifyIcon. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TurboSkimmer.Windows.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TurboSkimmer.Core\TurboSkimmer.Core.csproj" />
+  </ItemGroup>
+</Project>

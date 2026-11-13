@@ -1,2 +1,8 @@
 .agent_bridge/
 .manager/
+bin/
+obj/
+release-artifacts/
+TestResults/
+.vs/
+*.user

@@ -7,8 +7,10 @@ namespace TurboSkimmer.Windows.Tests.Hotkeys;
 /// <summary>
 /// The global hotkeys. Safety (AGENTS.md): the tests use unusual combinations (Ctrl+Alt+Shift or Ctrl+Alt+Win with F13 to F23) that no
 /// common program uses, never press keys, and unregister every hotkey. Each test uses its own keys, so tests in
-/// parallel do not see each other's registrations.
+/// parallel do not see each other's registrations. <c>SettingsHotkeyTests</c> also uses Ctrl+Alt+Win+F13..F16, so both
+/// classes share <see cref="HotkeyCollection"/> and run one after another.
 /// </summary>
+[Collection(HotkeyCollection.Name)]
 public sealed class HotkeyServiceTests
 {
     [Fact]

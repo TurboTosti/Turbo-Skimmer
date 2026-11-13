@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using TurboSkimmer.Capture;
 using TurboSkimmer.Geometry;
@@ -12,6 +13,9 @@ namespace TurboSkimmer.Windows.Tests.Capture;
 /// </summary>
 public sealed class ScreenCaptureTests(ITestOutputHelper output)
 {
+    /// <summary>ERROR_ACCESS_DENIED. A sandbox (for example the Codex sandbox) refuses BitBlt with this code.</summary>
+    private const int AccessDenied = 5;
+
     private readonly ScreenCapture _capture = new();
 
     [Fact]
@@ -21,7 +25,18 @@ public sealed class ScreenCaptureTests(ITestOutputHelper output)
         var rect = new PixelRect(primary.Bounds.X, primary.Bounds.Y, 64, 64);
 
         var stopwatch = Stopwatch.StartNew();
-        PixelBuffer pixels = _capture.Capture(rect);
+        PixelBuffer pixels;
+        try
+        {
+            pixels = _capture.Capture(rect);
+        }
+        catch (Win32Exception error) when (error.NativeErrorCode == AccessDenied)
+        {
+            // AGENTS.md (safety rules): a sandbox that denies the capture is not a failure of the capture code.
+            output.WriteLine("SKIPPED: screen capture is not accessible");
+            return;
+        }
+
         stopwatch.Stop();
 
         output.WriteLine($"Capture of {rect}: {stopwatch.Elapsed.TotalMilliseconds:F2} ms");

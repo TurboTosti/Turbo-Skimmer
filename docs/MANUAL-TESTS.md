@@ -106,7 +106,11 @@ what you should see.
 - T11: With dim enabled, press the hotkey on a blank page without text. The page does not get darker.
 
 ## T12 Release package and README
-(no items yet)
+- T12: In a command prompt in the repository folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`. After about 3 minutes, it ends with `==> Release package done` and shows the zip path and size (about 90 MB). `release-artifacts\` has `TurboSkimmer-0.1.0-win-x64.zip` and `TurboSkimmer-0.1.0-self-test.txt`. The report ends with `Result: PASS`.
+- T12: Download the zip from the Builds tab. Right-click it, click Extract All, and extract it into a new folder. The folder has only `TurboSkimmer.exe` and `README.md`.
+- T12: Use a PC without the .NET runtime, or a clean Windows user account. (Check: in a command prompt, `dotnet --list-runtimes` is not recognized, or it shows no `Microsoft.WindowsDesktop.App 10`.) Double-click `TurboSkimmer.exe`. If Windows shows "Windows protected your PC", click More info, then Run anyway. Within a few seconds, the indigo B icon appears in the tray. No error about a missing .NET runtime appears. The tooltip is "Turbo Skimmer – Ctrl+Alt+B".
+- T12: Open a command prompt in that folder (type `cmd` in the File Explorer address bar). Run `TurboSkimmer.exe --version`. You see `0.1.0` (it can appear after the next prompt line).
+- T12: Open `README.md` from the folder in Notepad. The text is easy to read. Do the steps of "How to use it", "Change the hotkey" and "Uninstall" (the easy way). Each step works as the README says. After `TurboSkimmer.exe --uninstall`, the folder `%AppData%\TurboSkimmer` is gone.
 
 ## T13 Live mode: small moving areas
 - T13: Blinking caret. Open Notepad with a few lines of text and click in the text, so the caret blinks. Press Ctrl+Alt+Shift+B. In about a second, the words get bold starts. Wait 10 seconds without typing: the bold text stays, and it does not flicker or go away when the caret blinks.

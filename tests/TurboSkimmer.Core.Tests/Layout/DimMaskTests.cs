@@ -1,7 +1,7 @@
 using TurboSkimmer.Geometry;
 using TurboSkimmer.Layout;
 
-namespace TurboSkimmer.Core.Tests;
+namespace TurboSkimmer.Core.Tests.Layout;
 
 public sealed class DimMaskTests
 {

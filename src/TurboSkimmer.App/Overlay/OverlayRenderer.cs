@@ -57,13 +57,11 @@ internal static class OverlayRenderer
         return bitmap;
     }
 
-    // ---------------------------------------------------------------------------------------------------------
-    // DIM LAYER (T11). T11 fills this method. It draws below the covers and the words, so it never darkens a
-    // redrawn word. Use scene.TextLines to keep every text line (also lines without redrawn words) undimmed.
-    // ---------------------------------------------------------------------------------------------------------
-
-    /// <summary>The dim layer (R21): darkens the parts of the screen without text when
-    /// <see cref="OverlayStyle.DimEnabled"/> is true. T11 adds the drawing; until then it draws nothing.</summary>
+    /// <summary>The dim layer (R21): when <see cref="OverlayStyle.DimEnabled"/> is true, darkens the parts of the
+    /// screen without text with black at <see cref="OverlayStyle.DimOpacity"/>. The text regions of
+    /// <see cref="DimMask.TextRegions"/> (every text line, also lines without redrawn words) stay undimmed. A scene
+    /// without text gets no dim layer.</summary>
+    /// <remarks>It draws below the covers and the words, so it never darkens a redrawn word.</remarks>
     private static void DrawDimLayer(DrawingContext context, OverlayScene scene, OverlayStyle style)
     {
         if (!style.DimEnabled)

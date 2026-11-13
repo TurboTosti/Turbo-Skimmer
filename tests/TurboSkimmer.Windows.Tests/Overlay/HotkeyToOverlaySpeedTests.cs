@@ -81,6 +81,83 @@ public sealed class HotkeyToOverlaySpeedTests(ITestOutputHelper output)
         return new Measurement(runs, pauses, notifier.Messages, log.Entries);
     }
 
+    /// <summary>Live mode (T10) with the real loop and clock: the first frame, unchanged cycles, then a new page.</summary>
+    [Fact]
+    public void LiveMode_Dense1440pPage_ShowsNewFramesInTimeAndSkipsOcrForUnchangedFrames()
+    {
+        (SyntheticPageResult first, SyntheticPageResult second) = StaRunner.Run(() => (
+            SyntheticPage.Render(new SyntheticPageOptions(2560, 1440) { FontSizePx = 16, LineSpacing = 1.4, Seed = 3 }),
+            SyntheticPage.Render(new SyntheticPageOptions(2560, 1440) { FontSizePx = 16, LineSpacing = 1.4, Seed = 4 })));
+
+        LiveMeasurement result = DispatcherThread.Run(() => MeasureLiveAsync(first, second));
+
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Live mode, dense 2560x1440 page at 16 px: first frame {result.Frames[0]}; {result.UnchangedCycles} unchanged cycles in {result.UnchangedPeriodMs:F0} ms skipped OCR; new page {result.Frames[1]}; UI thread longest pause {result.UiPauseMs:F0} ms"));
+        Assert.Empty(result.Messages);
+        Assert.Empty(result.LogEntries);
+        Assert.Equal(2, result.Frames.Count);
+        Assert.All(result.Frames, frame => Assert.True(frame.TotalMs < SelfTest.MaxPipelineMs, $"A live frame took {frame}."));
+        Assert.All(result.Frames, frame => Assert.True(frame.WordCount > 3000, $"Only {frame.WordCount} words were redrawn."));
+        Assert.True(result.UnchangedCycles >= 2, $"Only {result.UnchangedCycles} unchanged cycles ran.");
+        Assert.True(result.UiPauseMs < 250, $"The UI thread did not answer for {result.UiPauseMs:F0} ms.");
+    }
+
+    private static async Task<LiveMeasurement> MeasureLiveAsync(SyntheticPageResult first, SyntheticPageResult second)
+    {
+        var log = new FakeLog();
+        var notifier = new FakeNotifier();
+        var settings = new AppSettings();
+        var ocr = new OcrService();
+        using var renderThread = new OverlayRenderThread();
+        using var window = new OverlayWindow(line => log.Write(line));
+        var page = first.Pixels;
+        var screen = new FakeScreen { Monitor = Offscreen, Pixels = _ => page };
+        await Task.Run(() => ocr.WarmUpAsync(settings.OcrLanguage));
+        await renderThread.WarmUpAsync(settings.FontFamily);
+
+        var controller = new OverlayController(() => settings, screen, new OcrRecognizer(ocr), renderThread,
+            new HiddenSurface(window), new FakeWatcher(), notifier, log);
+        var frames = new List<OverlayTimings>();
+        controller.OverlayShown += (_, timings) => frames.Add(timings);
+        var meter = new UiPauseMeter();
+        controller.ToggleLive();
+        await WaitUntilAsync(() => frames.Count >= 1);
+
+        // The same page: the next cycles only capture and compare.
+        int unchangedBefore = controller.Live.UnchangedCount;
+        var unchangedPeriod = Stopwatch.StartNew();
+        await Task.Delay(1600);
+        int unchanged = controller.Live.UnchangedCount - unchangedBefore;
+        double unchangedMs = unchangedPeriod.Elapsed.TotalMilliseconds;
+
+        // A new page: the next cycle reads it.
+        page = second.Pixels;
+        await WaitUntilAsync(() => frames.Count >= 2);
+        controller.ToggleLive();
+        await controller.Live.LoopTask;
+        meter.Dispose();
+        return new LiveMeasurement(frames, unchanged, unchangedMs, meter.LongestPauseMs, notifier.Messages, log.Entries);
+    }
+
+    /// <summary>Waits on the UI thread (its messages keep running) until <paramref name="done"/> is true.</summary>
+    private static async Task WaitUntilAsync(Func<bool> done)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!done())
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(20))
+            {
+                throw new TimeoutException("Live mode did not show the frame in 20 s.");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
+    private sealed record LiveMeasurement(
+        List<OverlayTimings> Frames, int UnchangedCycles, double UnchangedPeriodMs, double UiPauseMs,
+        List<(string Text, NoticeKind Kind)> Messages, List<(string Message, Exception? Error)> LogEntries);
+
     private sealed record Measurement(
         List<OverlayTimings> Runs, List<double> UiPausesMs, List<(string Text, NoticeKind Kind)> Messages,
         List<(string Message, Exception? Error)> LogEntries);
@@ -88,9 +165,15 @@ public sealed class HotkeyToOverlaySpeedTests(ITestOutputHelper output)
     /// <summary>The real overlay window, placed but never shown.</summary>
     private sealed class HiddenSurface(OverlayWindow window) : IOverlaySurface
     {
+        public bool IsExcludedFromCapture => window.IsExcludedFromCapture;
+
         public void Show(PixelRect screenRect, BitmapSource bitmap) => window.Place(screenRect, bitmap);
 
         public void Hide() => window.Hide();
+
+        public void Conceal() => window.Conceal();
+
+        public void Reveal() => window.Reveal();
     }
 
     /// <summary>Measures the longest time between two ticks of a fast UI-thread timer: how long the UI thread did

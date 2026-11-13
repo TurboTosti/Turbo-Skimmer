@@ -137,6 +137,46 @@ internal sealed class OverlayWindow : IOverlaySurface, IDisposable
         Native.ShowWindow(_handle, Native.SwHide);
     }
 
+    /// <summary>True after <see cref="Conceal"/>, until the next <see cref="Show"/>, <see cref="Update"/> or
+    /// <see cref="Reveal"/>.</summary>
+    public bool IsConcealed { get; private set; }
+
+    /// <summary>Makes the overlay fully transparent at once (live mode, T10). Its place, size and topmost position
+    /// do not change. <see cref="Show"/> or <see cref="Reveal"/> makes it visible again. Before the first
+    /// <see cref="Show"/>, it does nothing.</summary>
+    /// <remarks>Without capture exclusion, it also waits for the next screen composition (DwmFlush), so a
+    /// screen capture right after this call does not see the overlay.</remarks>
+    /// <exception cref="Win32Exception">Windows refused the change.</exception>
+    public void Conceal()
+    {
+        CheckUsable();
+        if (_dib == 0 || Bounds.IsEmpty)
+        {
+            return;
+        }
+
+        Blend(Bounds, 0);
+        IsConcealed = true;
+        if (!IsExcludedFromCapture)
+        {
+            Native.DwmFlush();
+        }
+    }
+
+    /// <summary>Shows the pixels of the last <see cref="Show"/> again after <see cref="Conceal"/>.</summary>
+    /// <exception cref="Win32Exception">Windows refused the change.</exception>
+    public void Reveal()
+    {
+        CheckUsable();
+        if (_dib == 0 || Bounds.IsEmpty)
+        {
+            return;
+        }
+
+        Blend(Bounds, 255);
+        IsConcealed = false;
+    }
+
     /// <summary>Destroys the window and frees its bitmap. Call it on the thread that created the window.</summary>
     /// <exception cref="InvalidOperationException">The current thread did not create the window.</exception>
     public void Dispose()
@@ -176,12 +216,22 @@ internal sealed class OverlayWindow : IOverlaySurface, IDisposable
         }
 
         CopyToDib(bitmap);
+        Blend(screenRect, 255);
+        Bounds = screenRect;
+        IsConcealed = false;
+    }
+
+    /// <summary>Gives the window the pixels of the DIB section at <paramref name="screenRect"/>, with
+    /// <paramref name="constantAlpha"/> on top of the per-pixel alpha (0: nothing shows, 255: the pixels as they
+    /// are).</summary>
+    private void Blend(PixelRect screenRect, byte constantAlpha)
+    {
         var destination = new Native.Point { X = screenRect.X, Y = screenRect.Y };
         var size = new Native.Size { Width = screenRect.Width, Height = screenRect.Height };
         var blend = new Native.BlendFunction
         {
             BlendOp = Native.AcSrcOver,
-            SourceConstantAlpha = 255,
+            SourceConstantAlpha = constantAlpha,
             AlphaFormat = Native.AcSrcAlpha,
         };
         using (DpiScope.PerMonitorV2())
@@ -191,8 +241,6 @@ internal sealed class OverlayWindow : IOverlaySurface, IDisposable
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Turbo Skimmer could not update the overlay window.");
             }
         }
-
-        Bounds = screenRect;
     }
 
     /// <summary>Handles the messages that keep the window inactive and click-through; Windows handles the rest.</summary>

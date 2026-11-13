@@ -24,7 +24,7 @@ namespace TurboSkimmer.Overlay;
 /// <para>All positions are physical pixels. Each Win32 call runs in a per-monitor DPI aware v2 scope, so Windows
 /// does not scale the window, also on a monitor with another DPI.</para>
 /// </remarks>
-internal sealed class OverlayWindow : IDisposable
+internal sealed class OverlayWindow : IOverlaySurface, IDisposable
 {
     /// <summary>The Win32 window class name.</summary>
     public const string WindowClassName = "TurboSkimmer.Overlay";

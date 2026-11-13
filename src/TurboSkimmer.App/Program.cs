@@ -1,15 +1,17 @@
 using System.IO;
+using System.Windows;
 using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Interop;
-using Forms = System.Windows.Forms;
+using TurboSkimmer.Startup;
 
 namespace TurboSkimmer;
 
 /// <summary>Entry point: reads the command line, then starts the tray app.</summary>
 internal static class Program
 {
-    /// <summary>Per-session name, so each signed-in user can run one instance.</summary>
-    private const string SingleInstanceMutexName = @"Local\TurboSkimmer.SingleInstance";
+    /// <summary>The argument that the autostart entry (T8) uses: a normal start, but a second instance ends
+    /// without a message.</summary>
+    internal const string AutostartArgument = "--autostart";
 
     [STAThread]
     private static int Main(string[] args)
@@ -24,8 +26,12 @@ internal static class Program
             return RunSelfTest(args);
         }
 
-        return RunTrayApp();
+        return RunTrayApp(IsAutostart(args));
     }
+
+    /// <summary>True when the command line has <see cref="AutostartArgument"/>.</summary>
+    internal static bool IsAutostart(string[] args) =>
+        args.Any(arg => string.Equals(arg, AutostartArgument, StringComparison.OrdinalIgnoreCase));
 
     private static int PrintVersion()
     {
@@ -92,47 +98,24 @@ internal static class Program
         return true;
     }
 
-    private static int RunTrayApp()
+    /// <summary>Starts the tray app (<see cref="App"/>), or ends when Turbo Skimmer already runs in this session.</summary>
+    /// <param name="autostart">True for <c>--autostart</c>: a second instance then ends without a message.</param>
+    private static int RunTrayApp(bool autostart)
     {
-        using var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
-        if (!createdNew)
+        using SingleInstance? instance = SingleInstance.TryAcquire(SingleInstance.AppMutexName);
+        if (instance is null)
         {
-            // Another instance already runs in this session.
+            string? message = SingleInstance.SecondStartMessage(autostart);
+            if (message is not null)
+            {
+                MessageBox.Show(message, ProductInfo.DisplayName, MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+
             return 0;
         }
 
-        try
-        {
-            var app = new App();
-            app.InitializeComponent();
-            using Forms.ContextMenuStrip menu = CreateTrayMenu(app);
-            using Forms.NotifyIcon trayIcon = CreateTrayIcon(menu);
-            app.Run();
-            trayIcon.Visible = false;
-            return 0;
-        }
-        finally
-        {
-            mutex.ReleaseMutex();
-        }
-    }
-
-    private static Forms.ContextMenuStrip CreateTrayMenu(App app)
-    {
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Exit", null, (_, _) => app.Shutdown());
-        return menu;
-    }
-
-    private static Forms.NotifyIcon CreateTrayIcon(Forms.ContextMenuStrip menu)
-    {
-        // Placeholder icon until T9 adds the app icon.
-        return new Forms.NotifyIcon
-        {
-            Icon = System.Drawing.SystemIcons.Application,
-            Text = ProductInfo.DisplayName,
-            ContextMenuStrip = menu,
-            Visible = true,
-        };
+        var app = new App();
+        app.InitializeComponent();
+        return app.Run();
     }
 }

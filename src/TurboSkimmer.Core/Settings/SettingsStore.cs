@@ -4,9 +4,36 @@ using System.Text.Json.Serialization;
 
 namespace TurboSkimmer.Settings;
 
-/// <summary>The result of <see cref="SettingsStore.Load"/>: valid settings and one plain-English warning for
-/// each problem that was fixed.</summary>
-public sealed record SettingsLoadResult(AppSettings Settings, IReadOnlyList<string> Warnings);
+/// <summary>What <see cref="SettingsStore.Load"/> found.</summary>
+public enum SettingsLoadStatus
+{
+    /// <summary>The file was read. The settings come from the file (after <see cref="AppSettings.Validate"/>).</summary>
+    Loaded,
+
+    /// <summary>There is no settings file. The settings are the defaults.</summary>
+    Missing,
+
+    /// <summary>The file was damaged. A copy is in settings.json.bad, and the settings are the defaults. A save
+    /// can replace the file, because the copy keeps the old content.</summary>
+    Recovered,
+
+    /// <summary>The file could not be read (for example, another program locked it), or it was damaged and no
+    /// copy could be made. The settings are the defaults. Do not save over the file: it can still hold the
+    /// user's settings.</summary>
+    Unreadable,
+}
+
+/// <summary>The result of <see cref="SettingsStore.Load"/>: valid settings, one plain-English warning for each
+/// problem that was fixed, and what Load found.</summary>
+/// <param name="Settings">The settings to use.</param>
+/// <param name="Warnings">One sentence for each problem, for the user.</param>
+/// <param name="Status">What Load found.</param>
+public sealed record SettingsLoadResult(AppSettings Settings, IReadOnlyList<string> Warnings, SettingsLoadStatus Status)
+{
+    /// <summary>False when a save could replace settings that Load could not read
+    /// (<see cref="SettingsLoadStatus.Unreadable"/>).</summary>
+    public bool IsSafeToSave => Status != SettingsLoadStatus.Unreadable;
+}
 
 /// <summary>
 /// Reads and writes <see cref="AppSettings"/> as JSON (D10: camelCase, enums as strings, indented). This is the
@@ -58,19 +85,21 @@ public sealed class SettingsStore
     /// Reads the settings. A missing file gives the defaults without a warning. A file that cannot be read or
     /// is not valid JSON is copied to settings.json.bad, and the defaults are used with a warning. Unknown
     /// fields are ignored. The result is always validated (<see cref="AppSettings.Validate"/>).
+    /// <see cref="SettingsLoadResult.Status"/> tells the caller what happened, so it does not save the defaults
+    /// over a file that it could not read.
     /// </summary>
     public SettingsLoadResult Load()
     {
         if (!File.Exists(FilePath))
         {
-            return new SettingsLoadResult(new AppSettings(), []);
+            return new SettingsLoadResult(new AppSettings(), [], SettingsLoadStatus.Missing);
         }
 
         var warnings = new List<string>();
-        AppSettings settings = ReadFile(warnings) ?? new AppSettings();
-        AppSettings valid = settings.Validate(out IReadOnlyList<string> validation);
+        SettingsLoadStatus status = ReadFile(warnings, out AppSettings? settings);
+        AppSettings valid = (settings ?? new AppSettings()).Validate(out IReadOnlyList<string> validation);
         warnings.AddRange(validation);
-        return new SettingsLoadResult(valid, warnings);
+        return new SettingsLoadResult(valid, warnings, status);
     }
 
     /// <summary>
@@ -100,9 +129,12 @@ public sealed class SettingsStore
         }
     }
 
-    /// <summary>Reads and parses the file. Returns null after it added a warning, when that fails.</summary>
-    private AppSettings? ReadFile(List<string> warnings)
+    /// <summary>Reads and parses the file. When that fails, it adds a warning and gives null settings.</summary>
+    /// <returns><see cref="SettingsLoadStatus.Loaded"/>, <see cref="SettingsLoadStatus.Recovered"/> or
+    /// <see cref="SettingsLoadStatus.Unreadable"/>.</returns>
+    private SettingsLoadStatus ReadFile(List<string> warnings, out AppSettings? settings)
     {
+        settings = null;
         string json;
         try
         {
@@ -110,36 +142,41 @@ public sealed class SettingsStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            string copy = KeepCopy();
+            // Unreadable also with a copy: the file can hold good settings that are locked only for a moment.
+            KeepCopy(out string copy);
             warnings.Add($"Turbo Skimmer could not open the settings file, so it uses the default settings.{copy}");
-            return null;
+            return SettingsLoadStatus.Unreadable;
         }
 
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? throw new JsonException("The file contains null.");
+            settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? throw new JsonException("The file contains null.");
+            return SettingsLoadStatus.Loaded;
         }
         catch (JsonException ex)
         {
             string where = ex.LineNumber is long line ? $" (line {line + 1})" : string.Empty;
-            string copy = KeepCopy();
+            bool copied = KeepCopy(out string copy);
             warnings.Add($"The settings file is damaged{where}, so Turbo Skimmer uses the default settings.{copy}");
-            return null;
+            return copied ? SettingsLoadStatus.Recovered : SettingsLoadStatus.Unreadable;
         }
     }
 
     /// <summary>Copies the unusable file to settings.json.bad, so the next save does not lose it.</summary>
-    /// <returns>A sentence for the warning that says where the copy is, or that there is none.</returns>
-    private string KeepCopy()
+    /// <param name="sentence">A sentence for the warning that says where the copy is, or that there is none.</param>
+    /// <returns>True when the copy exists.</returns>
+    private bool KeepCopy(out string sentence)
     {
         try
         {
             File.Copy(FilePath, BadCopyPath, overwrite: true);
-            return $" A copy of the old file is in {Path.GetFileName(BadCopyPath)}.";
+            sentence = $" A copy of the old file is in {Path.GetFileName(BadCopyPath)}.";
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return " Turbo Skimmer could not make a copy of the old file.";
+            sentence = " Turbo Skimmer could not make a copy of the old file.";
+            return false;
         }
     }
 

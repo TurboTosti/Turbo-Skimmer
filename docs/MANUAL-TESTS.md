@@ -12,7 +12,7 @@ what you should see.
 - T1: Right-click the tray icon. A menu with one item, Exit, opens. Click Exit. The icon disappears and `TurboSkimmer.exe` is no longer in Task Manager.
 
 ## T2 Bolding rule, hotkey text, settings store
-(no items yet)
+- T2: No manual check. T2 adds only Core logic (the bolding rule, hotkey text, the settings file and the privacy guard test) and no feature you can see yet. Automated tests in `TurboSkimmer.Core.Tests` cover it. You see its effect later in the overlay (T6, T7) and in the settings window (T8).
 
 ## T3 Pixel geometry, colour sampling, OCR tiling
 (no items yet)

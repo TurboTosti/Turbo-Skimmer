@@ -79,7 +79,11 @@ what you should see.
 - T8: Exit Turbo Skimmer, then run `TurboSkimmer.exe --uninstall`. The settings folder and Run value are removed. A message says you can delete the exe.
 
 ## T9 App icon and tray icons
-(no items yet)
+- T9: Set Windows display scaling to 100%, then start Turbo Skimmer. The tray shows a clear white B on an indigo badge.
+- T9: Set Windows display scaling to 150%, then restart Turbo Skimmer. The tray B remains clear and fits the tray.
+- T9: Turn Enabled off in the tray menu. The badge becomes light grey. Turn Enabled on. The indigo badge returns.
+- T9: Open the build folder in Explorer. TurboSkimmer.exe shows the indigo B icon in small and large icon views.
+- T9: Open Settings from the tray menu. The title bar shows the indigo B icon.
 
 ## T10 Live mode
 - T10: Start Turbo Skimmer. Open a long web page in a browser. Press Ctrl+Alt+Shift+B. In about a second, the words get bold starts. Point at the tray icon: the tooltip is "Turbo Skimmer – live mode on", with "Last overlay: N ms" on a second line. Right-click the tray icon: "Live mode" has a check mark.

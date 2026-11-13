@@ -26,6 +26,7 @@ public sealed class SettingsWindowTests
             try
             {
                 Assert.Equal(SystemParameters.WorkArea.Height, window.MaxHeight);
+                Assert.NotNull(window.Icon);
                 Assert.True(window.Height <= window.MaxHeight);
 
                 // Reserve space for the title bar; arrange only the content, without creating a visible window.

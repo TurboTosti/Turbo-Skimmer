@@ -122,7 +122,9 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
         _icon.Visible = false;
         _icon.BalloonTipClicked -= OnBalloonClicked;
         _icon.DoubleClick -= OnSettingsClicked;
+        Drawing.Icon? image = _icon.Icon;
         _icon.Dispose();
+        image?.Dispose();
         _menu.Dispose();
     }
 
@@ -196,8 +198,13 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
 
     private void OnExitClicked(object? sender, EventArgs e) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
-    /// <summary>The icon for <see cref="State"/>. T9 replaces the placeholder with the app icon and a disabled icon.</summary>
-    private void UpdateIcon() => _icon.Icon = Drawing.SystemIcons.Application;
+    /// <summary>Loads the state icon at the current Windows tray size.</summary>
+    private void UpdateIcon()
+    {
+        Drawing.Icon? previous = _icon.Icon;
+        _icon.Icon = Assets.AppIcons.Load(_state.Enabled, Forms.SystemInformation.SmallIconSize);
+        previous?.Dispose();
+    }
 
     /// <summary>A click on a cut balloon shows the whole message.</summary>
     private void OnBalloonClicked(object? sender, EventArgs e)

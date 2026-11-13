@@ -9,6 +9,7 @@
     <!-- Lets the Linux check build this Windows project. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/TurboSkimmer.ico</ApplicationIcon>
     <!-- Program.Main handles the command line; the Main that WPF generates for App.xaml is not used. -->
     <StartupObject>TurboSkimmer.Program</StartupObject>
     <!--
@@ -27,6 +28,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TurboSkimmer.Windows.Tests" />
+    <EmbeddedResource Include="Assets/TurboSkimmer.ico" />
+    <EmbeddedResource Include="Assets/TurboSkimmer-disabled.ico" />
   </ItemGroup>
 
   <ItemGroup>

@@ -275,6 +275,12 @@ text do not agree, do what the note says.
   capture failures. If T13 is not merged when T12 writes the README, put this limit under "Known limits":
   "Live mode can keep the overlay hidden on a page with a video, an animation or a blinking cursor."
   Remove the sentence when T13 is merged.
+  - After T13 (T13 review), two limits stay. Put both under "Known limits", in plain English:
+    "Live mode does not show the overlay while a large video or animation plays (more than a quarter of the
+    capture area)." and "If a small area changes back and forth quickly (a tooltip shown twice, a Play/Pause
+    button), live mode can show old words there until the next change. Press the hotkey again to refresh."
+  - The manager accepts the 3 T13 changes to its task text: the first return to a known state is a change,
+    `Settled` runs OCR again, and words on animated tiles are not drawn.
 - **T12: test hotkeys in SettingsHotkeyTests (T8 review).** `tests/TurboSkimmer.Windows.Tests/Settings/SettingsHotkeyTests.cs`
   uses Ctrl+Alt+Shift+Win+F13..F16, which includes the Office key. Change these to Ctrl+Alt+Win+F13..F16
   (AGENTS.md, safety rules).

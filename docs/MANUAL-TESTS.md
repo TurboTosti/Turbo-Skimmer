@@ -43,7 +43,9 @@ what you should see.
 (no items yet)
 
 ## T11 Dim/focus option
-(no items yet)
+- T11: Turn on 'Dim parts without text' in Settings, or set "dimEnabled": true in settings.json before starting Turbo Skimmer. Press the hotkey on a page with text. Areas without text get darker. Text areas stay bright.
+- T11: Turn off 'Dim parts without text' and press the hotkey. Areas without text keep their original brightness.
+- T11: With dim enabled, press the hotkey on a blank page without text. The page does not get darker.
 
 ## T12 Release package and README
 (no items yet)

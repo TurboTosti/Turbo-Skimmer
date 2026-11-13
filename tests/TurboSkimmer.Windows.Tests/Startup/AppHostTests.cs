@@ -150,19 +150,25 @@ public sealed class AppHostTests : IDisposable
     }
 
     [Fact]
-    public void SettingsItem_BeforeT8_ShowsWhereSettingsJsonIs()
+    public void SettingsItem_RequestedTwice_ReusesTheWindowWithoutShowingIt()
     {
         WriteSettings(new AppSettings { Enabled = false, Hotkey = Key("F13"), LiveHotkey = Key("F14") });
         StaRunner.Run(() =>
         {
             using Rig rig = new(SettingsPath);
+            var windows = new List<SettingsWindow>();
+            rig.Host.PresentSettings = windows.Add;
             rig.Host.Start();
 
             rig.Tray.MenuItems[1].PerformClick();
+            rig.Tray.MenuItems[1].PerformClick();
 
-            string text = rig.Tray.BalloonDetails ?? rig.Tray.LastBalloonText!;
-            Assert.Contains("settings window comes in a later version", text, StringComparison.Ordinal);
-            Assert.Contains(new SettingsStore(SettingsPath).FilePath, text, StringComparison.Ordinal);
+            Assert.Equal(2, windows.Count);
+            Assert.Same(windows[0], windows[1]);
+            Assert.False(windows[0].IsVisible);
+            windows[0].Close();
+            rig.Tray.MenuItems[1].PerformClick();
+            Assert.NotSame(windows[0], windows[2]);
         });
     }
 

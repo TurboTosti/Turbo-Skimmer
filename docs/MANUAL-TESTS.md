@@ -55,7 +55,27 @@ what you should see.
 - T7: Quiet second start. While Turbo Skimmer runs, run `TurboSkimmer.exe --autostart` in a command prompt. No message appears, no second tray icon appears, and Task Manager shows only one `TurboSkimmer.exe` after a moment.
 
 ## T8 Settings window, start with Windows, uninstall
-(no items yet)
+- T8: Choose Settings from the tray menu. Double-click the tray icon. Both actions open the same settings window.
+- T8: Minimize Settings and choose Settings again. The existing window returns to the front.
+- T8: Use Tab, Shift+Tab, access keys and a screen reader. Each setting has a label and a plain hint.
+- T8: Select the Hotkey box and press a new combination. Save, then press it in Notepad. The overlay opens without a restart.
+- T8: Select the Live mode hotkey box and press a different combination. Save. The new combination triggers live mode's current behavior.
+- T8: Choose a hotkey that another app uses. Save. A red message appears under that box. The old hotkey still works.
+- T8: Give both hotkeys the same combination. Save. The live hotkey box shows a red message and Settings stays open.
+- T8: Move the bold ratio slider. The percentage and preview change immediately. Save. The next overlay uses that ratio.
+- T8: Choose another font. The preview changes immediately. Save. The next overlay uses that font.
+- T8: Choose another installed OCR language. Save, then read text in that language. Windows recognizes the text with that language.
+- T8: On a Windows account without OCR languages, open Settings. A note explains how to install a language.
+- T8: Choose Only the active window. Save and read a window smaller than the monitor. The overlay covers that window only.
+- T8: Select Dim parts without text and change Dim strength. Save. The next overlay dims the background at that strength.
+- T8: Select Start with Windows and save. Sign out and sign in. Turbo Skimmer appears in the tray.
+- T8: Clear Start with Windows and save. Sign out and sign in. Turbo Skimmer does not start automatically.
+- T8: Enable Start with Windows, exit, and move TurboSkimmer.exe. Start it from the new location. The Run entry uses the new quoted path.
+- T8: Change settings, then Cancel or press Escape. Reopen Settings. The saved values remain unchanged.
+- T8: Select Restore defaults. The controls and preview show defaults. Cancel keeps the saved values; Save applies the defaults.
+- T8: If settings were unreadable at startup, select Save. A warning asks before replacing the file. No keeps the file unchanged.
+- T8: While Turbo Skimmer runs, run `TurboSkimmer.exe --uninstall`. A message asks you to exit first. Settings remain.
+- T8: Exit Turbo Skimmer, then run `TurboSkimmer.exe --uninstall`. The settings folder and Run value are removed. A message says you can delete the exe.
 
 ## T9 App icon and tray icons
 (no items yet)

@@ -37,6 +37,17 @@ internal sealed class AppHost : IDisposable
     private readonly IDisposable[] _owned;
     private bool _started;
     private bool _disposed;
+    private AutoStart? _autoStart;
+    private readonly SettingsEditor _settingsEditor;
+    private SettingsWindow? _settingsWindow;
+
+    // Tests construct the window on an STA thread but never show it.
+    internal Action<SettingsWindow> PresentSettings { get; set; } = window =>
+    {
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Show();
+        window.Activate();
+    };
 
     /// <summary>Connects the parts. Nothing happens until <see cref="Start"/>.</summary>
     /// <param name="settings">The settings. <see cref="Start"/> loads them.</param>
@@ -60,12 +71,8 @@ internal sealed class AppHost : IDisposable
         _shutdown = shutdown ?? throw new ArgumentNullException(nameof(shutdown));
         _warmUp = warmUp ?? throw new ArgumentNullException(nameof(warmUp));
         _owned = owned ?? [];
+        _settingsEditor = new SettingsEditor(settings, hotkeys.Apply, hotkeys.UnregisterAll, SetAutoStart, log);
     }
-
-    /// <summary>The message for Settings… until the settings window of T8 exists.</summary>
-    internal static string SettingsComingMessage(string settingsPath) =>
-        $"A settings window comes in a later version of Turbo Skimmer. Until then, you can change the settings in {settingsPath}. " +
-        "Exit Turbo Skimmer and start it again after a change.";
 
     /// <summary>Makes the real parts of the app on the UI thread, and handles errors that nobody else catches.</summary>
     public static AppHost Create(App app)
@@ -84,7 +91,10 @@ internal sealed class AppHost : IDisposable
             new OcrRecognizer(ocr), renderThread, window, watcher, tray, log);
         return new AppHost(settings, hotkeys, controller, tray, log,
             text => ShowMessageBoxLater(app.Dispatcher, text), app.Shutdown,
-            current => WarmUpAsync(ocr, renderThread, current), watcher, window, renderThread);
+            current => WarmUpAsync(ocr, renderThread, current), watcher, window, renderThread)
+        {
+            _autoStart = new AutoStart(),
+        };
     }
 
     /// <summary>Loads the settings, shows their warnings, registers the hotkeys and starts the warm-up.</summary>
@@ -100,7 +110,7 @@ internal sealed class AppHost : IDisposable
         SettingsLoadResult loaded = _settings.Load();
         if (loaded.Status == SettingsLoadStatus.Missing)
         {
-            // Write the defaults, so the user finds settings.json (until T8 adds the settings window).
+            // Create the settings file on the first start.
             _settings.Save(_settings.Current);
         }
 
@@ -116,6 +126,7 @@ internal sealed class AppHost : IDisposable
         }
 
         ApplyHotkeys(_settings.Current);
+        RefreshAutoStart();
         StartWarmUp(_settings.Current);
     }
 
@@ -128,6 +139,7 @@ internal sealed class AppHost : IDisposable
         }
 
         _disposed = true;
+        _settingsWindow?.Close();
         _settings.Changed -= OnSettingsChanged;
         _hotkeys.MainPressed -= OnMainPressed;
         _hotkeys.LivePressed -= OnLivePressed;
@@ -180,7 +192,8 @@ internal sealed class AppHost : IDisposable
     {
         AppSettings previous = e.Previous;
         AppSettings current = e.Current;
-        if (previous.Enabled != current.Enabled || previous.Hotkey != current.Hotkey || previous.LiveHotkey != current.LiveHotkey)
+        if (!_settingsEditor.IsSaving &&
+            (previous.Enabled != current.Enabled || previous.Hotkey != current.Hotkey || previous.LiveHotkey != current.LiveHotkey))
         {
             ApplyHotkeys(current);
         }
@@ -201,8 +214,49 @@ internal sealed class AppHost : IDisposable
 
     private void OnOverlayShown(object? sender, OverlayTimings timings) => UpdateTray();
 
-    private void OnSettingsRequested(object? sender, EventArgs e) =>
-        _tray.Notify(SettingsComingMessage(_settings.FilePath), NoticeKind.Info);
+    private void OnSettingsRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (_settingsWindow is null)
+            {
+                _controller.Reset();
+                IReadOnlyList<OcrLanguageOption> languages;
+                try { languages = new OcrService().GetLanguages(); }
+                catch (Exception error)
+                {
+                    _log.Write("Could not list Windows text recognition languages.", error);
+                    languages = [];
+                }
+
+                _settingsWindow = new SettingsWindow(_settings, _settingsEditor, _hotkeys, _log, languages);
+                _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            }
+
+            PresentSettings(_settingsWindow);
+        }
+        catch (Exception error)
+        {
+            _log.Write("Could not open the settings window.", error);
+            _tray.Notify("Turbo Skimmer could not open Settings. Please try again.", NoticeKind.Error);
+        }
+    }
+
+    private void SetAutoStart(bool enabled)
+    {
+        if (enabled) _autoStart?.Enable(Environment.ProcessPath!);
+        else _autoStart?.Disable();
+    }
+
+    private void RefreshAutoStart()
+    {
+        try { _autoStart?.Refresh(_settings.Current.StartWithWindows, Environment.ProcessPath!); }
+        catch (Exception error)
+        {
+            _log.Write("Could not update the start-with-Windows path.", error);
+            _tray.Notify("Turbo Skimmer could not update Start with Windows. Open Settings and save to try again.", NoticeKind.Warning);
+        }
+    }
 
     private void OnExitRequested(object? sender, EventArgs e) => _shutdown();
 

@@ -102,3 +102,10 @@ what you should see.
 
 ## T12 Release package and README
 (no items yet)
+
+## T13 Live mode: small moving areas
+- T13: Blinking caret. Open Notepad with a few lines of text and click in the text, so the caret blinks. Press Ctrl+Alt+Shift+B. In about a second, the words get bold starts. Wait 10 seconds without typing: the bold text stays, and it does not flicker or go away when the caret blinks.
+- T13: Playing video. Open a web page with a playing video next to text (for example a news page with a video, or an animated ad or GIF). Start live mode. Within about 2 seconds, the text next to the video gets bold starts, and the video itself gets no bold text. The bold text stays while the video plays. Pause the video: within a few seconds, the text in the video picture (if any) also gets bold starts.
+- T13: Scroll. With live mode on and the video page open, scroll the page with the mouse wheel. The bold text disappears at once when the page moves. Stop scrolling: the bold text comes back on the new text within about 2 seconds, and it covers the text exactly. No bold text stays at the old place.
+- T13: Typing. With live mode on in Notepad, type a sentence. While you type, the bold text can go away and come back. Old bold text never covers the letters that you type for more than about a second. Stop typing: within about 2 seconds, all lines, the new line included, get bold starts.
+- T13: Capture failures. Start live mode and press Win+L. Wait 10 seconds, then unlock the PC. Live mode is still on, and the bold text comes back. At most one tray message shows: "Turbo Skimmer could not capture the screen. Windows can block this while it shows a security prompt or the lock screen. Try again." Lock and unlock again: no second message shows until you stop and start live mode.

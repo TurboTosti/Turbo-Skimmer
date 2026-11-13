@@ -23,7 +23,9 @@ public readonly record struct FrameSignature(int Width, int Height, ulong Hash)
     /// <summary>The distance between two samples, in pixels, in both directions.</summary>
     public const int Step = 4;
 
-    private const ulong Seed = 0xCBF29CE484222325;
+    /// <summary>The start value of the hash (the FNV-1a offset basis). <see cref="TileSignature"/> uses it too.</summary>
+    internal const ulong Seed = 0xCBF29CE484222325;
+
     private const ulong Multiplier = 0x9E3779B97F4A7C15;
 
     /// <summary>Computes the signature of <paramref name="pixels"/>.</summary>
@@ -49,7 +51,7 @@ public readonly record struct FrameSignature(int Width, int Height, ulong Hash)
 
     /// <summary>One step of the hash. For a given sample, each step is a bijection of the hash. So two frames that
     /// differ in exactly one sample always get different hashes. The shift moves the high bits into the low bits.</summary>
-    private static ulong Mix(ulong hash, uint sample)
+    internal static ulong Mix(ulong hash, uint sample)
     {
         hash = (hash ^ sample) * Multiplier;
         return hash ^ (hash >> 29);

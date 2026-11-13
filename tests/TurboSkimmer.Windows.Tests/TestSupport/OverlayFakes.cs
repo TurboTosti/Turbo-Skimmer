@@ -62,6 +62,9 @@ internal sealed class FakeOcr : ITextRecognizer
 
     public Exception? Error { get; set; }
 
+    /// <summary>Gives the page of a call that ends at once. Null: a page without words.</summary>
+    public Func<PixelBuffer, OcrPage>? Page { get; set; }
+
     public List<string>? Journal { get; set; }
 
     public List<string> Languages { get; } = [];
@@ -88,7 +91,7 @@ internal sealed class FakeOcr : ITextRecognizer
             return Task.FromException<OcrPage>(Error);
         }
 
-        Task<OcrPage> task = Pending?.Task ?? Task.FromResult(new OcrPage(pixels.Width, pixels.Height, []));
+        Task<OcrPage> task = Pending?.Task ?? Task.FromResult(Page?.Invoke(pixels) ?? new OcrPage(pixels.Width, pixels.Height, []));
         if (!task.IsCompleted)
         {
             // Registered before the caller's await, so it runs first when the test completes the task.
@@ -112,9 +115,13 @@ internal sealed class FakeRenderer : IOverlayRenderer
 
     public int Calls { get; private set; }
 
+    /// <summary>The pages of all calls, in order.</summary>
+    public List<OcrPage> Pages { get; } = [];
+
     public Task<RenderedOverlay> RenderAsync(OcrPage page, PixelBuffer pixels, AppSettings settings, CancellationToken cancellationToken)
     {
         Calls++;
+        Pages.Add(page);
         Journal?.Add("render");
         if (Error is not null)
         {

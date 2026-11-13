@@ -15,7 +15,7 @@ what you should see.
 (no items yet)
 
 ## T3 Pixel geometry, colour sampling, OCR tiling
-(no items yet)
+- T3: No manual check. T3 adds only Core logic (pixel rectangles, pixel buffers, word colours, OCR tiles) and no feature you can see. Automated tests in `TurboSkimmer.Core.Tests` cover it. You see its effect later in the overlay colours (T5, T6).
 
 ## T4 Screen capture and Windows OCR service
 (no items yet)

@@ -225,3 +225,17 @@ text do not agree, do what the note says.
     `Loaded`, `Missing`, `Recovered`, `Unreadable`), with Core tests for each case.
   - T8 (settings window): if the settings were unreadable at start, tell the user in plain English before a
     save replaces them, and let the user cancel.
+- **Risk: Windows OCR without package identity (T4 review).** Microsoft Learn (`Windows.Media.Ocr`, Remarks)
+  says that these APIs are supported only for desktop apps with package identity. D9 ships an unpackaged exe.
+  T4 ran OCR without identity on Windows 11 26200, and it works. A later Windows update can change this.
+  - T7: if OCR throws anything other than `OcrUnavailableException` (for example `UnauthorizedAccessException`
+    or `COMException`), show one plain-English tray message ("Windows text recognition is not available"),
+    log the error type and HRESULT, and keep the app running.
+  - T12: `package.ps1` runs `--self-test` on the published exe, so it tests OCR without identity. The README
+    states the risk in one short paragraph under "Known limits". If Windows blocks it later, a sparse package
+    (identity with an external location) is the fallback. That is a separate decision for the user.
+- **T6, T7: OCR boxes are tight (T4 review).** Each edge of a Windows OCR word box is within 1 px of the ink,
+  with no padding. Calibrate `LayoutOptions.BoxPaddingPx` in T6 from this (T5 measured about 0.5 px).
+- **T10: a cancelled OCR call still blocks (T4 review).** After you cancel `RecognizeAsync`, the next call
+  waits until the running engine call ends. Live mode keeps at most one OCR call in flight. Do not cancel and
+  start again for each new frame: skip frames while a call runs, and drop a result whose frame is old.

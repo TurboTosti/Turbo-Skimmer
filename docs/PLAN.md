@@ -262,7 +262,12 @@ text do not agree, do what the note says.
     nothing") and remove the old "T11 fills this method" banner.
   - Move `tests/TurboSkimmer.Core.Tests/DimMaskTests.cs` to `tests/TurboSkimmer.Core.Tests/Layout/`.
   - `SelfTest.cs`: move the `OverlayPixels.CoverError` doc comments from `StrongestInk` to `CoverError`.
-- **Codex workers: known Windows failure in the sandbox (T11 review).** In the Codex sandbox,
-  `ScreenCaptureTests.Capture_64x64AtPrimaryTopLeft` fails with "Access is denied". Until T12 changes the test,
-  report this one failure and do not change the test. A Claude worker or T12 `package.ps1` runs the full
-  Windows check outside the sandbox.
+- **Codex workers: known Windows failures in the sandbox (T11 and T8 reviews).** The Codex sandbox denies these:
+  - `ScreenCaptureTests.Capture_64x64AtPrimaryTopLeft` fails with "Access is denied". T12 changes this test.
+  - The 4 registry tests from T8 (`AutoStartTests` x2, `UninstallerTests` x2) fail with access denied to
+    `HKCU\Software\TurboSkimmer.Tests\<guid>`. Do not add a skip to these tests: outside a sandbox, access
+    denied to the user's own HKCU is a real failure.
+  - Report these failures and do not change the tests. A reviewer accepts a task with only these failures.
+- **T12: Windows evidence for T8 AC6 (T8 review).** No run has passed the 4 T8 registry tests yet. T12 runs
+  `bash scripts/ci/check.sh` on Windows outside the sandbox, before `package.ps1`. List the results of these
+  4 tests and of the capture test in the report. If one fails, report it; the manager plans a repair task.

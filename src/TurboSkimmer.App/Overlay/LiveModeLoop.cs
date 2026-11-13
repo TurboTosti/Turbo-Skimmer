@@ -7,6 +7,7 @@ using TurboSkimmer.Imaging;
 using TurboSkimmer.Layout;
 using TurboSkimmer.Ocr;
 using TurboSkimmer.Settings;
+using TurboSkimmer.Tray;
 
 namespace TurboSkimmer.Overlay;
 
@@ -43,28 +44,37 @@ internal sealed record LiveModeFailure(OverlayStage Stage, Exception Error);
 
 /// <summary>
 /// Live mode (R20): the overlay follows the screen. About every <see cref="AppSettings.LiveIntervalMs"/> the loop
-/// captures the region and compares its <see cref="FrameSignature"/> with the frame that the overlay shows.
+/// captures the region, and a <see cref="LiveChangeTracker"/> compares its <see cref="TileSignature"/> with the
+/// frame before it.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><description>The same signature: nothing happens. OCR does not run.</description></item>
-/// <item><description>Another signature: the old overlay is concealed at once (it no longer matches the screen).
-/// Then OCR, layout and render run, and the new overlay shows. If the screen changed again while OCR ran (a
-/// scroll), the result is old: the loop drops it, and the next cycle reads the new frame.</description></item>
+/// <item><description><see cref="LiveChange.Unchanged"/>: nothing happens, and OCR does not run. Blinking tiles (a
+/// text caret) and animated tiles (a video, an animated ad, typing) do not count as changes.</description></item>
+/// <item><description><see cref="LiveChange.Changed"/>: the old overlay is concealed at once (it no longer matches
+/// the screen). Then OCR runs, and the new overlay shows.</description></item>
+/// <item><description><see cref="LiveChange.Settled"/>: an animated tile is still again. OCR runs, and the old
+/// overlay stays until the new one shows: it still matches the screen, but it left out the words of that tile.</description></item>
+/// <item><description>Old results: after OCR, the loop captures again. If the tracker says
+/// <see cref="LiveChange.Changed"/> for this frame (a scroll while OCR ran), the result is old: the loop drops it,
+/// and the next cycle reads the new frame. This check runs before the render, because the render leaves out the
+/// words in the tiles that are animated now (<see cref="LiveChangeTracker.WithoutMovingWords"/>).</description></item>
 /// <item><description>Cycles never overlap: one async loop runs them one after the other. The next cycle starts
 /// one interval after the start of the last one, or right after it when it took longer. So slow cycles do not
-/// pile up, and at most one OCR call is in flight (PLAN.md notes, T4 review).</description></item>
+/// pile up, frames are skipped while OCR runs, and at most one OCR call is in flight (PLAN.md notes, T4 review).</description></item>
 /// <item><description>Region: in "monitor under the mouse" scope, the monitor chosen at <see cref="Start"/>. In
-/// "active window" scope, the current foreground window in each cycle.</description></item>
+/// "active window" scope, the current foreground window in each cycle. A new region starts the tracker again.</description></item>
 /// <item><description>Capture exclusion: Windows keeps the overlay out of the captures (WDA_EXCLUDEFROMCAPTURE),
 /// so the loop never reads its own output. Without exclusion, the loop conceals the overlay during each capture
 /// and writes this to the log one time.</description></item>
 /// <item><description>Errors: a refused capture (a UAC prompt, the lock screen) conceals the overlay, and the next
-/// cycle tries again; the log gets it one time per session. An OCR, render or show error stops live mode and
-/// raises <see cref="Failed"/>.</description></item>
+/// cycle tries again; the log gets it one time per session. After <see cref="FailedCyclesBeforeNotice"/> failed
+/// cycles in a row, the user gets <see cref="OverlayController.CaptureFailedMessage"/> one time per session. An OCR,
+/// render or show error stops live mode and raises <see cref="Failed"/>.</description></item>
 /// </list>
 /// <para>Thread rules: like <see cref="OverlayController"/>, use the loop on the UI thread. Its awaits come back to
-/// that thread; capture, OCR, layout and render run on other threads.</para>
+/// that thread; capture, OCR, layout and render run on other threads. The tile signature and the tracker run on the
+/// UI thread: they take well under a millisecond at 1440p.</para>
 /// </remarks>
 internal sealed class LiveModeLoop
 {
@@ -72,11 +82,15 @@ internal sealed class LiveModeLoop
     public const string ExclusionFallbackLogLine =
         "Windows does not keep the overlay out of screen captures, so live mode hides the overlay during each capture. The overlay can flicker.";
 
+    /// <summary>After this many failed cycles in a row, the user gets one message per session.</summary>
+    public const int FailedCyclesBeforeNotice = 5;
+
     private readonly Func<AppSettings> _settings;
     private readonly IScreenSource _screen;
     private readonly ITextRecognizer _ocr;
     private readonly IOverlayRenderer _renderer;
     private readonly IOverlaySurface _surface;
+    private readonly IUserNotifier _notifier;
     private readonly IErrorLog _log;
     private readonly ILiveClock _clock;
 
@@ -91,16 +105,18 @@ internal sealed class LiveModeLoop
     /// <param name="ocr">Reads the words.</param>
     /// <param name="renderer">Lays out and renders the overlay.</param>
     /// <param name="surface">Shows the overlay.</param>
+    /// <param name="notifier">Tells the user when the captures fail again and again.</param>
     /// <param name="log">Gets the error details.</param>
     /// <param name="clock">The clock. Null: <see cref="SystemLiveClock"/>.</param>
     public LiveModeLoop(Func<AppSettings> settings, IScreenSource screen, ITextRecognizer ocr, IOverlayRenderer renderer,
-        IOverlaySurface surface, IErrorLog log, ILiveClock? clock = null)
+        IOverlaySurface surface, IUserNotifier notifier, IErrorLog log, ILiveClock? clock = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _screen = screen ?? throw new ArgumentNullException(nameof(screen));
         _ocr = ocr ?? throw new ArgumentNullException(nameof(ocr));
         _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
         _surface = surface ?? throw new ArgumentNullException(nameof(surface));
+        _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
         _log = log ?? throw new ArgumentNullException(nameof(log));
         _clock = clock ?? SystemLiveClock.Instance;
     }
@@ -120,7 +136,7 @@ internal sealed class LiveModeLoop
     /// <summary>The number of cycles that started, over all sessions.</summary>
     internal int CycleCount { get; private set; }
 
-    /// <summary>The number of cycles that found the same frame and skipped OCR.</summary>
+    /// <summary>The number of cycles that found no change that counts, and skipped OCR.</summary>
     internal int UnchangedCount { get; private set; }
 
     /// <summary>The number of results that the loop dropped because the screen changed while OCR ran.</summary>
@@ -169,7 +185,9 @@ internal sealed class LiveModeLoop
             while (true)
             {
                 TimeSpan cycleStart = _clock.Now;
+                state.CycleFailed = false;
                 await RunCycleAsync(state, token);
+                CountFailedCycle(state);
                 TimeSpan wait = Interval() - (_clock.Now - cycleStart);
                 if (wait > TimeSpan.Zero)
                 {
@@ -193,7 +211,8 @@ internal sealed class LiveModeLoop
         // source without a timer or a wait handle holds no unmanaged resources.
     }
 
-    /// <summary>One cycle: capture, compare, and when the frame changed: conceal, OCR, render, check, show.</summary>
+    /// <summary>One cycle: capture and compare. When the frame needs OCR: conceal (only when it changed), OCR, check,
+    /// render and show.</summary>
     private async Task RunCycleAsync(SessionState state, CancellationToken token)
     {
         CycleCount++;
@@ -205,6 +224,13 @@ internal sealed class LiveModeLoop
             return;
         }
 
+        if (region != state.Region)
+        {
+            // Another region (the active window moved): the tiles cover other pixels.
+            state.Tracker.Reset();
+            state.Region = region;
+        }
+
         PixelBuffer? pixels = await TryCaptureAsync(state, region, token);
         if (pixels is null)
         {
@@ -212,24 +238,28 @@ internal sealed class LiveModeLoop
         }
 
         double captureMs = total.Elapsed.TotalMilliseconds;
-        FrameSignature signature = FrameSignature.Of(pixels);
-        if (state.Signature == signature && state.Region == region)
+        LiveChange change = state.Tracker.Observe(TileSignature.Of(pixels));
+        if (change == LiveChange.Changed)
+        {
+            // The overlay no longer matches the screen. Hide it before the slow part.
+            Forget(state);
+        }
+        else if (change == LiveChange.Unchanged && state.HasResult)
         {
             UnchangedCount++;
             RevealIfFresh(state);
             return;
         }
+        else
+        {
+            // Settled, or the last result was dropped: an overlay on the screen still matches it. It stays.
+            RevealIfFresh(state);
+        }
 
-        // The screen changed, so the overlay no longer matches it. Hide it before the slow part.
-        Forget(state);
         var lap = Stopwatch.StartNew();
         state.Stage = OverlayStage.Ocr;
         OcrPage page = await _ocr.RecognizeAsync(pixels, settings.OcrLanguage, token);
         double ocrMs = Lap(lap);
-        token.ThrowIfCancellationRequested();
-
-        state.Stage = OverlayStage.Render;
-        RenderedOverlay overlay = await _renderer.RenderAsync(page, pixels, settings, token);
         token.ThrowIfCancellationRequested();
 
         // A scroll during OCR makes the result old. Drop it: the next cycle reads the new frame.
@@ -240,17 +270,23 @@ internal sealed class LiveModeLoop
             return;
         }
 
-        if (!FrameSignature.Same(signature, FrameSignature.Of(now)))
+        if (state.Tracker.Observe(TileSignature.Of(now)) == LiveChange.Changed)
         {
             DroppedCount++;
+            Forget(state);
             return;
         }
 
-        state.Signature = signature;
-        state.Region = region;
+        state.Stage = OverlayStage.Render;
+        RenderedOverlay overlay = await _renderer.RenderAsync(state.Tracker.WithoutMovingWords(page), pixels, settings, token);
+        token.ThrowIfCancellationRequested();
+        state.HasResult = true;
         if (overlay.WordCount == 0)
         {
-            // No text: nothing to show. The same frame does not run OCR again.
+            // No text (or only in moving tiles): nothing to show, and an older overlay goes. The same frame does not
+            // run OCR again.
+            Conceal(state);
+            state.Fresh = false;
             return;
         }
 
@@ -319,11 +355,12 @@ internal sealed class LiveModeLoop
         }
     }
 
-    /// <summary>A refused capture (a UAC prompt, the lock screen): conceal, forget the frame, and log it one time
+    /// <summary>A refused capture (a UAC prompt, the lock screen): conceal, forget the result, and log it one time
     /// per session.</summary>
     private void CaptureFailed(SessionState state, Exception error)
     {
         Forget(state);
+        state.CycleFailed = true;
         if (state.CaptureFailureLogged)
         {
             return;
@@ -334,12 +371,30 @@ internal sealed class LiveModeLoop
             $"Live mode could not capture the screen ({error.GetType().Name}, HRESULT 0x{error.HResult:X8}). It tries again in each cycle."), error);
     }
 
-    /// <summary>Conceals the overlay and forgets its frame: its pixels no longer match the screen.</summary>
+    /// <summary>Counts the failed cycles in a row. The user gets one message per session when Windows keeps refusing
+    /// the capture; the loop keeps trying.</summary>
+    private void CountFailedCycle(SessionState state)
+    {
+        if (!state.CycleFailed)
+        {
+            state.FailedCycles = 0;
+            return;
+        }
+
+        state.FailedCycles++;
+        if (state.FailedCycles >= FailedCyclesBeforeNotice && !state.CaptureFailureNotified)
+        {
+            state.CaptureFailureNotified = true;
+            _notifier.Notify(OverlayController.CaptureFailedMessage, NoticeKind.Warning);
+        }
+    }
+
+    /// <summary>Conceals the overlay and forgets the result: its pixels no longer match the screen.</summary>
     private void Forget(SessionState state)
     {
         Conceal(state);
         state.Fresh = false;
-        state.Signature = null;
+        state.HasResult = false;
     }
 
     private void Conceal(SessionState state)
@@ -420,21 +475,32 @@ internal sealed class LiveModeLoop
         /// <summary>The region of "monitor under the mouse" scope, or null in "active window" scope.</summary>
         public PixelRect? FixedRegion { get; set; }
 
-        /// <summary>The signature of the last frame that went through OCR and still matches, or null.</summary>
-        public FrameSignature? Signature { get; set; }
+        /// <summary>Compares each frame of <see cref="Region"/> with the frame before it.</summary>
+        public LiveChangeTracker Tracker { get; } = new();
 
-        /// <summary>The region of <see cref="Signature"/>.</summary>
+        /// <summary>The region that <see cref="Tracker"/> follows.</summary>
         public PixelRect Region { get; set; }
+
+        /// <summary>True when OCR read a frame since the last change that counts. Then an unchanged frame needs no OCR.</summary>
+        public bool HasResult { get; set; }
 
         /// <summary>True when nothing of the overlay is on the screen. At the start the window is hidden.</summary>
         public bool Concealed { get; set; } = true;
 
-        /// <summary>True when the overlay pixels belong to <see cref="Signature"/>.</summary>
+        /// <summary>True when the overlay pixels belong to the current result, so they match the screen.</summary>
         public bool Fresh { get; set; }
 
         /// <summary>The stage that runs now, for the error message.</summary>
         public OverlayStage Stage { get; set; } = OverlayStage.Capture;
 
         public bool CaptureFailureLogged { get; set; }
+
+        /// <summary>True when a capture of the running cycle failed.</summary>
+        public bool CycleFailed { get; set; }
+
+        /// <summary>The number of failed cycles in a row.</summary>
+        public int FailedCycles { get; set; }
+
+        public bool CaptureFailureNotified { get; set; }
     }
 }

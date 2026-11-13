@@ -495,6 +495,27 @@ public sealed class OverlayControllerTests
         });
     }
 
+    [Fact]
+    public void LiveMode_FiveFailedCaptures_TellTheUserOneTimeAndStayLive()
+    {
+        StaRunner.Run(() =>
+        {
+            var rig = new ControllerRig();
+            rig.Controller.ToggleLive();
+            rig.Screen.Error = new Win32Exception(5, "Access is denied.");
+
+            for (int cycle = 0; cycle < LiveModeLoop.FailedCyclesBeforeNotice + 5; cycle++)
+            {
+                rig.Clock.AdvanceMs(500);
+            }
+
+            Assert.Equal([(OverlayController.CaptureFailedMessage, NoticeKind.Warning)], rig.Notifier.Messages);
+            Assert.Equal(OverlayState.Live, rig.Controller.State);
+            Assert.True(rig.Controller.Live.IsRunning);
+            Assert.True(rig.Watcher.IsEscapeOnly);
+        });
+    }
+
     private static void AssertLiveStopped(ControllerRig rig)
     {
         Assert.Equal(OverlayState.Idle, rig.Controller.State);

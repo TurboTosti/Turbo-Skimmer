@@ -134,7 +134,7 @@ internal sealed class OverlayController : IDisposable
         _watcher = watcher ?? throw new ArgumentNullException(nameof(watcher));
         _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
         _log = log ?? throw new ArgumentNullException(nameof(log));
-        _live = new LiveModeLoop(settings, screen, ocr, renderer, surface, log, liveClock);
+        _live = new LiveModeLoop(settings, screen, ocr, renderer, surface, notifier, log, liveClock);
         _watcher.DismissRequested += OnDismissRequested;
         _live.FrameShown += OnLiveFrameShown;
         _live.Failed += OnLiveFailed;

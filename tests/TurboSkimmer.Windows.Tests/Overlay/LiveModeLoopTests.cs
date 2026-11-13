@@ -27,7 +27,7 @@ public sealed class LiveModeLoopTests
             rig.Loop.Start();
 
             Assert.True(rig.Loop.IsRunning);
-            Assert.Equal(["capture", "ocr", "render", "capture", "show"], rig.Journal);
+            Assert.Equal(["capture", "ocr", "capture", "render", "show"], rig.Journal);
             Assert.Equal([rig.Screen.Monitor], rig.Surface.Shown);
             Assert.Equal([Ms(500)], rig.Clock.Delays);
             OverlayTimings timings = Assert.Single(shown);
@@ -79,7 +79,7 @@ public sealed class LiveModeLoopTests
 
             rig.CompleteOcr();
 
-            Assert.Equal(["capture", "conceal", "ocr", "render", "capture", "show"], rig.Journal);
+            Assert.Equal(["capture", "conceal", "ocr", "capture", "render", "show"], rig.Journal);
             Assert.True(rig.Surface.ShowsPixels);
             Assert.Equal(2, rig.Surface.Shown.Count);
         });
@@ -377,7 +377,7 @@ public sealed class LiveModeLoopTests
             var rig = new LoopRig();
             rig.Surface.IsExcludedFromCapture = false;
             rig.Loop.Start();
-            Assert.Equal(["capture", "ocr", "render", "capture", "show"], rig.Journal);
+            Assert.Equal(["capture", "ocr", "capture", "render", "show"], rig.Journal);
 
             rig.Journal.Clear();
             rig.Clock.AdvanceMs(500);
@@ -390,7 +390,7 @@ public sealed class LiveModeLoopTests
             rig.Clock.AdvanceMs(500);
 
             // A new frame: the old pixels never come back.
-            Assert.Equal(["conceal", "capture", "ocr", "render", "capture", "show"], rig.Journal);
+            Assert.Equal(["conceal", "capture", "ocr", "capture", "render", "show"], rig.Journal);
 
             rig.Loop.Stop();
             rig.Loop.Start();
@@ -481,47 +481,4 @@ public sealed class LiveModeLoopTests
     }
 
     private static TimeSpan Ms(double milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
-
-    /// <summary>The loop with fakes that all write to one journal. The screen shows the frame of <see cref="Seed"/>.</summary>
-    private sealed class LoopRig
-    {
-        public LoopRig(AppSettings? settings = null)
-        {
-            Settings = settings ?? new AppSettings();
-            Screen.Journal = Journal;
-            Ocr.Journal = Journal;
-            Renderer.Journal = Journal;
-            Surface.Journal = Journal;
-            Screen.Pixels = rect => TestFrames.Page(rect.Width, rect.Height, Seed);
-            Loop = new LiveModeLoop(() => Settings, Screen, Ocr, Renderer, Surface, Log, Clock);
-        }
-
-        public AppSettings Settings { get; }
-
-        public int Seed { get; set; } = 1;
-
-        public FakeScreen Screen { get; } = new();
-
-        public FakeOcr Ocr { get; } = new();
-
-        public FakeRenderer Renderer { get; } = new();
-
-        public FakeSurface Surface { get; } = new();
-
-        public FakeLog Log { get; } = new();
-
-        public FakeClock Clock { get; } = new();
-
-        public List<string> Journal { get; } = [];
-
-        public LiveModeLoop Loop { get; }
-
-        /// <summary>Ends the pending OCR call with an empty page. Later calls end at once.</summary>
-        public void CompleteOcr()
-        {
-            TaskCompletionSource<OcrPage> pending = Ocr.Pending ?? throw new InvalidOperationException("No OCR call is pending.");
-            Ocr.Pending = null;
-            pending.SetResult(new OcrPage(200, 100, []));
-        }
-    }
 }

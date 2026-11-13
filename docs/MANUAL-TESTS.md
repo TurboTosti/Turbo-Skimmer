@@ -5,7 +5,11 @@ Each task adds its items only in its own section. Each item starts with the task
 what you should see.
 
 ## T1 Check setup and solution scaffold
-- T1: Run `TurboBionica.exe --version` in a command prompt. You see the version number.
+- T1: Run `bash scripts/ci/check.sh` in Git Bash. It ends with `==> Check passed`. You find `TurboSkimmer.exe` in `src\TurboSkimmer.App\bin\Release\net10.0-windows10.0.19041.0\`.
+- T1: Run `TurboSkimmer.exe --version` in a command prompt. You see `0.1.0`. The command prompt does not wait for the app, so `0.1.0` can appear after the next prompt line.
+- T1: Start `TurboSkimmer.exe` without arguments. A tray icon (the standard application icon) appears in the notification area. Its tooltip is "Turbo Skimmer". No window opens.
+- T1: While it runs, start `TurboSkimmer.exe` a second time. No second tray icon appears, and Task Manager shows only one `TurboSkimmer.exe`.
+- T1: Right-click the tray icon. A menu with one item, Exit, opens. Click Exit. The icon disappears and `TurboSkimmer.exe` is no longer in Task Manager.
 
 ## T2 Bolding rule, hotkey text, settings store
 (no items yet)

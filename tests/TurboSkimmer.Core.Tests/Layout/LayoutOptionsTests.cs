@@ -24,13 +24,23 @@ public sealed class LayoutOptionsTests
     }
 
     [Fact]
-    public void FromSettings_TakesTheBoldRatioAndTheFont()
+    public void FromSettings_TakesTheBoldRatioAndTheFontAndTheWindowsOcrPadding()
     {
         var settings = new AppSettings { BoldRatio = 0.3, FontFamily = "Consolas" };
 
         LayoutOptions options = LayoutOptions.FromSettings(settings);
 
-        Assert.Equal(LayoutOptions.Default with { BoldRatio = 0.3, FontFamily = "Consolas" }, options);
+        Assert.Equal(
+            LayoutOptions.Default with { BoldRatio = 0.3, FontFamily = "Consolas", BoxPaddingPx = LayoutOptions.WindowsOcrBoxPaddingPx },
+            options);
+        options.Validate();
+    }
+
+    [Fact]
+    public void WindowsOcrBoxPaddingPx_IsBelowTheValueThatMovesTheSnappedBaseline()
+    {
+        // The T6 self-test measured that 0.2 px or more often puts the snapped baseline 1 px off (LayoutOptions remarks).
+        Assert.InRange(LayoutOptions.WindowsOcrBoxPaddingPx, 0, 0.19);
     }
 
     [Fact]

@@ -48,7 +48,10 @@ internal sealed record SyntheticPageOptions(int Width, int Height)
 /// text horizontally when it anti-aliases, so ink can reach 1 px left or right of this box (not above or below).
 /// Windows OCR boxes are within 1 px of it.</param>
 /// <param name="Line">The line index, 0 for the top line.</param>
-internal sealed record SyntheticWord(string Text, PixelRect InkBox, int Line);
+/// <param name="InkBounds">The exact bounds of the glyph outlines, in pixels. <paramref name="InkBox"/> is this
+/// rectangle rounded out to whole pixels. The self-test measures sub-pixel fit errors against it.</param>
+/// <param name="BaselineY">The y of the baseline, in pixels. It is a whole number.</param>
+internal sealed record SyntheticWord(string Text, PixelRect InkBox, int Line, Rect InkBounds, double BaselineY);
 
 /// <summary>A rendered synthetic page and the words on it.</summary>
 /// <param name="Pixels">The page: BGRA, top-down, alpha 255.</param>
@@ -110,6 +113,13 @@ internal static class SyntheticPage
     private static readonly Color LightText = Color.FromRgb(0x1F, 0x1F, 0x1F);
     private static readonly Color DarkBackground = Color.FromRgb(0x1E, 0x1E, 0x1E);
     private static readonly Color DarkText = Color.FromRgb(0xD4, 0xD4, 0xD4);
+
+    /// <summary>The background and the text colour of a theme.</summary>
+    public static (Rgb Background, Rgb Text) ThemeColors(SyntheticTheme theme)
+    {
+        (Color background, Color text) = theme == SyntheticTheme.Dark ? (DarkBackground, DarkText) : (LightBackground, LightText);
+        return (new Rgb(background.R, background.G, background.B), new Rgb(text.R, text.G, text.B));
+    }
 
     /// <summary>Renders a page full of words. Run it on an STA thread.</summary>
     /// <exception cref="InvalidOperationException">The current thread is not an STA thread.</exception>
@@ -181,10 +191,12 @@ internal static class SyntheticPage
                 }
 
                 // A whole-pixel baseline, as on a real screen at 100% scale.
-                var origin = new Point(x, Math.Round(top + formatted.Baseline) - formatted.Baseline);
+                double baseline = Math.Round(top + formatted.Baseline);
+                var origin = new Point(x, baseline - formatted.Baseline);
                 context.DrawText(formatted, origin);
                 Rect ink = formatted.BuildGeometry(origin).Bounds;
-                words.Add(new SyntheticWord(pending, PixelRect.FromDouble(ink.X, ink.Y, ink.Width, ink.Height), line));
+                words.Add(new SyntheticWord(
+                    pending, PixelRect.FromDouble(ink.X, ink.Y, ink.Width, ink.Height), line, ink, baseline));
                 x += formatted.WidthIncludingTrailingWhitespace + spaceWidth;
                 pending = nextWord();
             }

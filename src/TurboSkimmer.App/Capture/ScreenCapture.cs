@@ -207,23 +207,4 @@ internal sealed class ScreenCapture
     };
 
     private static PixelRect ToPixelRect(Native.Rect rect) => PixelRect.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
-
-    /// <summary>Switches the calling thread to per-monitor DPI awareness v2 and back on Dispose.</summary>
-    private readonly struct DpiScope : IDisposable
-    {
-        private readonly nint _previous;
-
-        private DpiScope(nint previous) => _previous = previous;
-
-        public static DpiScope PerMonitorV2() =>
-            new(Native.SetThreadDpiAwarenessContext(Native.DpiAwarenessContextPerMonitorAwareV2));
-
-        public void Dispose()
-        {
-            if (_previous != 0)
-            {
-                Native.SetThreadDpiAwarenessContext(_previous);
-            }
-        }
-    }
 }

@@ -222,6 +222,86 @@ public sealed class DismissWatcherTests
     }
 
     [Fact]
+    public void StartEscapeOnly_Esc_SwallowsAndRaisesEscape()
+    {
+        List<DismissReason> reasons = Run(watcher =>
+        {
+            watcher.StartEscapeOnly();
+            Assert.True(watcher.IsEscapeOnly);
+            Assert.Equal(DismissAction.DismissAndSwallow, watcher.OnKey(DismissRules.VkEscape, isKeyDown: true));
+        });
+
+        Assert.Equal([DismissReason.Escape], reasons);
+    }
+
+    [Fact]
+    public void StartEscapeOnly_TypingClicksScrollsAndWindowSwitches_DoNothing()
+    {
+        List<DismissReason> reasons = Run(watcher =>
+        {
+            watcher.StartEscapeOnly();
+            Assert.Equal(DismissAction.None, watcher.OnKey(VkA, isKeyDown: true));
+            Assert.Equal(DismissAction.None, watcher.OnMouse(Native.WmLButtonDown));
+            Assert.Equal(DismissAction.None, watcher.OnMouse(Native.WmMouseWheel));
+            watcher.OnWinEvent(Native.EventSystemForeground, 0x10, 0, 0);
+            watcher.OnWinEvent(Native.EventSystemMinimizeStart, 0x10, 0, 0);
+        });
+
+        Assert.Empty(reasons);
+    }
+
+    [Fact]
+    public void StartEscapeOnly_CtrlEsc_PassesThroughAndRaisesNothing()
+    {
+        // Ctrl+Esc opens the Start menu: in live mode it does not stop live mode either.
+        List<DismissReason> reasons = Run(
+            watcher =>
+            {
+                watcher.StartEscapeOnly();
+                Assert.Equal(DismissAction.None, watcher.OnKey(DismissRules.VkEscape, isKeyDown: true));
+            },
+            keysDown: [VkControl]);
+
+        Assert.Empty(reasons);
+    }
+
+    [Fact]
+    public void Start_AfterEscapeOnly_WatchesEverythingAgain()
+    {
+        List<DismissReason> reasons = Run(watcher =>
+        {
+            watcher.StartEscapeOnly();
+            watcher.Start(0);
+            Assert.False(watcher.IsEscapeOnly);
+            Assert.Equal(DismissAction.Dismiss, watcher.OnMouse(Native.WmLButtonDown));
+        });
+
+        Assert.Equal([DismissReason.Mouse], reasons);
+    }
+
+    [Fact]
+    public void StartEscapeOnlyStop_RealHooks_OnlyTheKeyboardHookExists()
+    {
+        StaRunner.Run(() =>
+        {
+            var log = new List<string>();
+            using var watcher = new DismissWatcher(Dispatcher.CurrentDispatcher, () => Hotkeys, log.Add);
+
+            // Install and remove at once: the hook passes every key on, and no event waits for this thread.
+            watcher.StartEscapeOnly();
+            (bool keyboard, bool mouse, int winEvents) = (watcher.HasKeyboardHook, watcher.HasMouseHook, watcher.WinEventHookCount);
+            watcher.Stop();
+
+            Assert.True(keyboard);
+            Assert.False(mouse);
+            Assert.Equal(0, winEvents);
+            Assert.False(watcher.HasKeyboardHook);
+            Assert.False(watcher.IsEscapeOnly);
+            Assert.Empty(log);
+        });
+    }
+
+    [Fact]
     public void Start_OtherThread_Throws()
     {
         DismissWatcher watcher = StaRunner.Run(() => new DismissWatcher(Dispatcher.CurrentDispatcher, () => Hotkeys));

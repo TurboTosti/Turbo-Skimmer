@@ -7,7 +7,8 @@ namespace TurboSkimmer.Tray;
 /// <param name="Hotkey">The overlay hotkey text, for example "Ctrl+Alt+B".</param>
 /// <param name="HotkeyInUse">True when Windows did not register the overlay hotkey (another program uses it).</param>
 /// <param name="LastOverlayMs">The time from the hotkey to the visible overlay of the last overlay, or null.</param>
-internal sealed record TrayState(bool Enabled, string Hotkey, bool HotkeyInUse, double? LastOverlayMs);
+/// <param name="LiveMode">True while live mode runs (T10).</param>
+internal sealed record TrayState(bool Enabled, string Hotkey, bool HotkeyInUse, double? LastOverlayMs, bool LiveMode = false);
 
 /// <summary>The texts of the tray icon: the tooltip and the balloons. Pure, so tests check them without an icon.</summary>
 internal static class TrayText
@@ -21,12 +22,12 @@ internal static class TrayText
     /// <summary>The end of a balloon text that was cut. A click on the balloon shows the whole text.</summary>
     public const string DetailsHint = " Click here to read more.";
 
-    /// <summary>The tooltip: "Turbo Skimmer – Ctrl+Alt+B", "Turbo Skimmer – off" or "Turbo Skimmer – hotkey in use",
-    /// and on a second line "Last overlay: 640 ms" after the first overlay.</summary>
+    /// <summary>The tooltip: "Turbo Skimmer – Ctrl+Alt+B", "Turbo Skimmer – off", "Turbo Skimmer – hotkey in use" or
+    /// "Turbo Skimmer – live mode on", and on a second line "Last overlay: 640 ms" after the first overlay.</summary>
     public static string Tooltip(TrayState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        string status = !state.Enabled ? "off" : state.HotkeyInUse ? "hotkey in use" : state.Hotkey;
+        string status = !state.Enabled ? "off" : state.LiveMode ? "live mode on" : state.HotkeyInUse ? "hotkey in use" : state.Hotkey;
         string text = $"{ProductInfo.DisplayName} – {status}";
         if (state.LastOverlayMs is { } ms)
         {

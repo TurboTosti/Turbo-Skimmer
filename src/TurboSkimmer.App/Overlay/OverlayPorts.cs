@@ -56,11 +56,22 @@ internal interface IOverlayRenderer
 /// <summary>The overlay on the screen (R4). <see cref="OverlayWindow"/> is the real one.</summary>
 internal interface IOverlaySurface
 {
+    /// <summary>True when screen captures (also the app's own) do not show the overlay (WDA_EXCLUDEFROMCAPTURE).
+    /// False: live mode conceals the overlay during each capture.</summary>
+    bool IsExcludedFromCapture { get; }
+
     /// <summary>Shows the bitmap 1:1 at the screen rectangle (physical pixels), without activation.</summary>
     void Show(PixelRect screenRect, BitmapSource bitmap);
 
     /// <summary>Hides the overlay.</summary>
     void Hide();
+
+    /// <summary>Makes the shown overlay fully transparent at once, at the same place (live mode). Without capture
+    /// exclusion, it returns when a screen capture no longer sees the overlay.</summary>
+    void Conceal();
+
+    /// <summary>Shows the concealed overlay again with the same pixels.</summary>
+    void Reveal();
 }
 
 /// <summary>Why the overlay must close (R8, R9, D4).</summary>
@@ -94,10 +105,15 @@ internal interface IDismissWatcher
     /// <summary>True between <see cref="Start"/> and <see cref="Stop"/>.</summary>
     bool IsWatching { get; }
 
-    /// <summary>Starts to watch.</summary>
+    /// <summary>Starts to watch all close triggers of the overlay.</summary>
     /// <param name="targetWindow">The captured window in "active window" scope: its moves close the overlay. 0
     /// for none.</param>
     void Start(nint targetWindow);
+
+    /// <summary>Starts to watch only Esc (live mode, R20). Esc alone or with Shift is swallowed and raises
+    /// <see cref="DismissRequested"/> with <see cref="DismissReason.Escape"/>. Clicks, scrolls, other keys and
+    /// window switches do nothing.</summary>
+    void StartEscapeOnly();
 
     /// <summary>Stops at once. No event comes after this call.</summary>
     void Stop();

@@ -22,6 +22,25 @@ internal enum OverlayState
 
     /// <summary>The overlay is visible.</summary>
     Showing,
+
+    /// <summary>Live mode runs (R20): the overlay follows the screen until the user stops it.</summary>
+    Live,
+}
+
+/// <summary>The stage of a run or a live cycle, for the error message and the log.</summary>
+internal enum OverlayStage
+{
+    /// <summary>Choose the region and copy the screen pixels.</summary>
+    Capture,
+
+    /// <summary>Windows OCR.</summary>
+    Ocr,
+
+    /// <summary>The layout and the render.</summary>
+    Render,
+
+    /// <summary>The copy into the layered window and the show.</summary>
+    Show,
 }
 
 /// <summary>The times of one hotkey press, in milliseconds (R16, D6).</summary>
@@ -49,9 +68,13 @@ internal sealed record OverlayTimings(double CaptureMs, double OcrMs, double Lay
 /// <item><description>Busy + <see cref="Toggle"/> or a close trigger: the run is cancelled (the content
 /// changed). Nothing shows.</description></item>
 /// <item><description>Showing + <see cref="Toggle"/> or a close trigger: the overlay closes at once.</description></item>
+/// <item><description><see cref="ToggleLive"/>: live mode starts (<see cref="LiveModeLoop"/>), after the static
+/// overlay closed or its run was cancelled. Live mode and the static overlay never run at the same time.</description></item>
+/// <item><description>Live + <see cref="ToggleLive"/>, <see cref="Toggle"/>, Esc or <see cref="Reset"/> (Disable,
+/// Exit): live mode stops at once. Clicks, scrolls, typing and window switches do not stop it.</description></item>
 /// </list>
 /// <para>The <see cref="IDismissWatcher"/> watches while the state is Busy or Showing, and stops at once when the
-/// state goes back to Idle.</para>
+/// state goes back to Idle. In live mode it watches only Esc.</para>
 /// <para>Thread rules: use the controller on the UI thread. Its awaits come back to that thread through the
 /// dispatcher's synchronization context. Capture, OCR, layout and render run on other threads (see the real
 /// parts), so the UI thread stays free.</para>
@@ -60,9 +83,6 @@ internal sealed record OverlayTimings(double CaptureMs, double OcrMs, double Lay
 /// </remarks>
 internal sealed class OverlayController : IDisposable
 {
-    /// <summary>The message for the live-mode hotkey until T10 adds live mode.</summary>
-    public const string LiveModeNotAvailableMessage = "Live mode is not available yet.";
-
     /// <summary>The message when the capture had no text to redraw.</summary>
     public const string NoTextMessage = "Turbo Skimmer found no text to redraw on the screen.";
 
@@ -87,6 +107,7 @@ internal sealed class OverlayController : IDisposable
     private readonly IDismissWatcher _watcher;
     private readonly IUserNotifier _notifier;
     private readonly IErrorLog _log;
+    private readonly LiveModeLoop _live;
 
     /// <summary>The cancellation of the current run while the state is Busy, else null.</summary>
     private CancellationTokenSource? _run;
@@ -101,8 +122,9 @@ internal sealed class OverlayController : IDisposable
     /// <param name="watcher">Watches the close triggers.</param>
     /// <param name="notifier">Shows messages to the user.</param>
     /// <param name="log">Gets the error details.</param>
+    /// <param name="liveClock">The clock of live mode. Null: <see cref="SystemLiveClock"/>. Tests give a fake clock.</param>
     public OverlayController(Func<AppSettings> settings, IScreenSource screen, ITextRecognizer ocr, IOverlayRenderer renderer,
-        IOverlaySurface surface, IDismissWatcher watcher, IUserNotifier notifier, IErrorLog log)
+        IOverlaySurface surface, IDismissWatcher watcher, IUserNotifier notifier, IErrorLog log, ILiveClock? liveClock = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _screen = screen ?? throw new ArgumentNullException(nameof(screen));
@@ -112,10 +134,14 @@ internal sealed class OverlayController : IDisposable
         _watcher = watcher ?? throw new ArgumentNullException(nameof(watcher));
         _notifier = notifier ?? throw new ArgumentNullException(nameof(notifier));
         _log = log ?? throw new ArgumentNullException(nameof(log));
+        _live = new LiveModeLoop(settings, screen, ocr, renderer, surface, log, liveClock);
         _watcher.DismissRequested += OnDismissRequested;
+        _live.FrameShown += OnLiveFrameShown;
+        _live.Failed += OnLiveFailed;
     }
 
-    /// <summary>Raised on the UI thread when the overlay became visible, with the times of the run.</summary>
+    /// <summary>Raised on the UI thread when the overlay became visible, with the times of the run. In live mode,
+    /// it is raised for each new frame.</summary>
     public event EventHandler<OverlayTimings>? OverlayShown;
 
     /// <summary>Raised on the UI thread after each change of <see cref="State"/>.</summary>
@@ -130,7 +156,10 @@ internal sealed class OverlayController : IDisposable
     /// <summary>The task of the last run. Tests wait for it; the app does not need it.</summary>
     internal Task LastRun { get; private set; } = Task.CompletedTask;
 
-    /// <summary>The overlay hotkey: shows the overlay, closes it, or cancels a running capture.</summary>
+    /// <summary>The live-mode loop. Tests read its counters and wait for its task.</summary>
+    internal LiveModeLoop Live => _live;
+
+    /// <summary>The overlay hotkey: shows the overlay, closes it, cancels a running capture, or stops live mode.</summary>
     public void Toggle()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -142,21 +171,35 @@ internal sealed class OverlayController : IDisposable
             case OverlayState.Busy:
                 CancelRun();
                 break;
+            case OverlayState.Live:
+                StopLive();
+                break;
             default:
                 LastRun = RunAsync();
                 break;
         }
     }
 
-    /// <summary>The live-mode hotkey. T10 replaces this with live mode.</summary>
+    /// <summary>The live-mode hotkey and the tray item: starts live mode, or stops it when it runs. A static
+    /// overlay closes first, and a running capture is cancelled.</summary>
     public void ToggleLive()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _notifier.Notify(LiveModeNotAvailableMessage, NoticeKind.Info);
+        if (State == OverlayState.Live)
+        {
+            StopLive();
+            return;
+        }
+
+        Reset();
+        // The state and the watcher first: the first cycle can fail at once, and its handler goes back to Idle.
+        _watcher.StartEscapeOnly();
+        SetState(OverlayState.Live);
+        _live.Start();
     }
 
-    /// <summary>Closes the overlay or cancels the running capture, and goes to Idle. The app calls it when the
-    /// user disables Turbo Skimmer.</summary>
+    /// <summary>Closes the overlay, cancels the running capture or stops live mode, and goes to Idle. The app calls
+    /// it when the user disables Turbo Skimmer.</summary>
     public void Reset()
     {
         switch (State)
@@ -167,10 +210,13 @@ internal sealed class OverlayController : IDisposable
             case OverlayState.Busy:
                 CancelRun();
                 break;
+            case OverlayState.Live:
+                StopLive();
+                break;
         }
     }
 
-    /// <summary>Goes to Idle and stops listening to the watcher. Call it on the UI thread.</summary>
+    /// <summary>Goes to Idle and stops listening to the watcher and the live loop. Call it on the UI thread.</summary>
     public void Dispose()
     {
         if (_disposed)
@@ -180,12 +226,15 @@ internal sealed class OverlayController : IDisposable
 
         Reset();
         _watcher.DismissRequested -= OnDismissRequested;
+        _live.FrameShown -= OnLiveFrameShown;
+        _live.Failed -= OnLiveFailed;
         _disposed = true;
     }
 
     private void OnDismissRequested(object? sender, DismissReason reason)
     {
         // Busy: the content under the capture changed, so the result would not match the screen.
+        // Live: the watcher watches only Esc, which stops live mode.
         Reset();
     }
 
@@ -195,7 +244,7 @@ internal sealed class OverlayController : IDisposable
         var run = new CancellationTokenSource();
         _run = run;
         SetState(OverlayState.Busy);
-        Stage stage = Stage.Capture;
+        OverlayStage stage = OverlayStage.Capture;
         try
         {
             AppSettings settings = _settings();
@@ -207,12 +256,12 @@ internal sealed class OverlayController : IDisposable
             double captureMs = Lap(lap);
             run.Token.ThrowIfCancellationRequested();
 
-            stage = Stage.Ocr;
+            stage = OverlayStage.Ocr;
             OcrPage page = await _ocr.RecognizeAsync(pixels, settings.OcrLanguage, run.Token);
             double ocrMs = Lap(lap);
             run.Token.ThrowIfCancellationRequested();
 
-            stage = Stage.Render;
+            stage = OverlayStage.Render;
             RenderedOverlay overlay = await _renderer.RenderAsync(page, pixels, settings, run.Token);
             lap.Restart();
             run.Token.ThrowIfCancellationRequested();
@@ -223,7 +272,7 @@ internal sealed class OverlayController : IDisposable
                 return;
             }
 
-            stage = Stage.Show;
+            stage = OverlayStage.Show;
             _surface.Show(region, overlay.Bitmap);
             double showMs = Lap(lap);
             _run = null;
@@ -247,20 +296,50 @@ internal sealed class OverlayController : IDisposable
     }
 
     /// <summary>Handles a failed run: back to Idle, one message for the user, the details in the log.</summary>
-    private void Fail(Stage stage, Exception error)
+    private void Fail(OverlayStage stage, Exception error)
     {
         GoIdle();
         HideSurface();
+        Report("The overlay", stage, error);
+    }
+
+    /// <summary>Live mode stopped itself after an error (the loop already hid the overlay).</summary>
+    private void OnLiveFailed(object? sender, LiveModeFailure failure)
+    {
+        if (State == OverlayState.Live)
+        {
+            GoIdle();
+        }
+
+        Report("Live mode", failure.Stage, failure.Error);
+    }
+
+    /// <summary>One plain-English message for the user and the details in the log (never screen text).</summary>
+    private void Report(string what, OverlayStage stage, Exception error)
+    {
         string message = stage switch
         {
-            Stage.Capture => CaptureFailedMessage,
-            Stage.Ocr when error is OcrUnavailableException => error.Message,
-            Stage.Ocr => OcrFailedMessage,
+            OverlayStage.Capture => CaptureFailedMessage,
+            OverlayStage.Ocr when error is OcrUnavailableException => error.Message,
+            OverlayStage.Ocr => OcrFailedMessage,
             _ => ShowFailedMessage,
         };
         _log.Write(string.Create(CultureInfo.InvariantCulture,
-            $"The overlay failed at the {stage} stage ({error.GetType().Name}, HRESULT 0x{error.HResult:X8})."), error);
+            $"{what} failed at the {stage} stage ({error.GetType().Name}, HRESULT 0x{error.HResult:X8})."), error);
         _notifier.Notify(message, error is OcrUnavailableException ? NoticeKind.Warning : NoticeKind.Error);
+    }
+
+    private void OnLiveFrameShown(object? sender, OverlayTimings timings)
+    {
+        LastTimings = timings;
+        OverlayShown?.Invoke(this, timings);
+    }
+
+    /// <summary>Stops live mode at once and goes to Idle.</summary>
+    private void StopLive()
+    {
+        _live.Stop();
+        GoIdle();
     }
 
     private void Close()
@@ -312,14 +391,5 @@ internal sealed class OverlayController : IDisposable
         double ms = watch.Elapsed.TotalMilliseconds;
         watch.Restart();
         return ms;
-    }
-
-    /// <summary>The stage of a run, for the error message and the log.</summary>
-    private enum Stage
-    {
-        Capture,
-        Ocr,
-        Render,
-        Show,
     }
 }

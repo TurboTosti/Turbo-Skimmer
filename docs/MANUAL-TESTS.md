@@ -118,3 +118,7 @@ what you should see.
 - T13: Scroll. With live mode on and the video page open, scroll the page with the mouse wheel. The bold text disappears at once when the page moves. Stop scrolling: the bold text comes back on the new text within about 2 seconds, and it covers the text exactly. No bold text stays at the old place.
 - T13: Typing. With live mode on in Notepad, type a sentence. While you type, the bold text can go away and come back. Old bold text never covers the letters that you type for more than about a second. Stop typing: within about 2 seconds, all lines, the new line included, get bold starts.
 - T13: Capture failures. Start live mode and press Win+L. Wait 10 seconds, then unlock the PC. Live mode is still on, and the bold text comes back. At most one tray message shows: "Turbo Skimmer could not capture the screen. Windows can block this while it shows a security prompt or the lock screen. Try again." Lock and unlock again: no second message shows until you stop and start live mode.
+
+## Final review (manager)
+- Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
+- Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).

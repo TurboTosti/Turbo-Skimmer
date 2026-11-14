@@ -62,7 +62,8 @@ To start Turbo Skimmer each time you sign in to Windows, turn on **Start with Wi
 1. Open a page with text, for example a web page or a document.
 2. Press **Ctrl+Alt+B**.
 3. In less than a second, every word on the monitor under your mouse pointer gets a bold start. The bold
-   words cover the original words exactly, in the same size and colour.
+   words cover the original words exactly, in the same size and colour. Numbers, and words whose colours
+   Turbo Skimmer cannot read reliably, stay as they are.
 
 The bold text is a still picture over your screen. The program below it continues to run.
 
@@ -164,7 +165,10 @@ Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an 
 - It never saves or logs the text that it reads from your screen.
 - It saves only these files, in `%AppData%\TurboSkimmer`:
   - `settings.json`: your settings;
-  - `errors.log`: technical error details (for example an error code), never text from your screen.
+  - `errors.log`: technical error details (for example an error code), never text from your screen;
+  - `settings.json.bad`: only if `settings.json` was damaged, a copy of the damaged file, so that your old
+    values are not lost.
+  - While it saves the settings, Turbo Skimmer writes a short-lived `.tmp` file next to `settings.json`.
 - **Start with Windows** adds the value `TurboSkimmer` to your Windows start-up list
   (`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`).
 - The first time that a version of Turbo Skimmer starts, it unpacks a few helper files (parts of Windows

@@ -79,6 +79,9 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
   `mcr.microsoft.com/dotnet/sdk:10.0.<patch>` tag. AnalysisLevel 10.0. LangVersion 14.
 - **D12 Name (decided by the user, 2026-11-12).** Display name "Turbo Skimmer", code name `TurboSkimmer`.
   The old name was TurboBionica. The Gitea repository and the project folder keep the id `turbobionica`.
+- **D13 No code signing for now (decided by the user, 2026-11-14).** `TurboSkimmer.exe` is not signed. The
+  README tells the user to click More info > Run anyway when SmartScreen shows "Windows protected your PC".
+  If the app gets a wider audience, plan a devops task that signs the exe in `package.ps1`.
 
 ## Architecture
 

@@ -110,12 +110,11 @@ These are also in `README.md`, "Known limits".
 - Live mode can show old words for a moment where a small area changes back and forth quickly.
 - Programs that run as administrator do not send their keys and clicks to the app (Windows UIPI rule).
 - Exclusive full-screen games, protected windows, rotated text, and very small or blurry text are not read.
-- The exe is not code-signed. SmartScreen shows "Windows protected your PC" at the first start. The user
-  decides about signing (open question in Agent Manager).
+- The exe is not code-signed (D13, the user's decision on 2026-11-14). SmartScreen shows "Windows protected
+  your PC" at the first start; More info > Run anyway starts it.
 - The exe is about 250 MB, because it is self-contained and WPF does not support trimming.
 
 ## What the user still does
 
 - Run `docs/MANUAL-TESTS.md` (sections T1 to T13 and "Final review"). The automated tests do not show the
   overlay on the real screen and do not press real keys.
-- Answer the code-signing question.

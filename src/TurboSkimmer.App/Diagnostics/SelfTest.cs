@@ -348,11 +348,6 @@ internal static class SelfTest
     /// <summary>The overlay pixels of one page, premultiplied BGRA.</summary>
     private readonly record struct OverlayPixels(byte[] Data, int Stride)
     {
-        /// <summary>The largest per-channel difference between the fill colour of a cover and the page
-        /// background, and the smallest alpha in the cover.</summary>
-        /// <remarks>The fill is the most common pixel value in the cover. All fill pixels have exactly one value,
-        /// and anti-aliased text pixels have many values, so this works also when text covers most of a small
-        /// cover (a median does not). A fill that is not opaque gives the error 255.</remarks>
         /// <summary>The colour of the pixel in <paramref name="box"/> that differs most from
         /// <paramref name="background"/>: the inside of a glyph stroke, in the colour that the overlay drew.</summary>
         public Rgb StrongestInk(PixelRect box, Rgb background)
@@ -377,6 +372,11 @@ internal static class SelfTest
             return strongest;
         }
 
+        /// <summary>The largest per-channel difference between the fill colour of a cover and the page
+        /// background, and the smallest alpha in the cover.</summary>
+        /// <remarks>The fill is the most common pixel value in the cover. All fill pixels have exactly one value,
+        /// and anti-aliased text pixels have many values, so this works also when text covers most of a small
+        /// cover (a median does not). A fill that is not opaque gives the error 255.</remarks>
         public (int Error, int MinAlpha) CoverError(PixelRect cover, Rgb background)
         {
             if (cover.IsEmpty)

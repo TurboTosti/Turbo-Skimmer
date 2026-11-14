@@ -38,7 +38,17 @@ bash scripts/ci/check.sh
 - Run from source: `dotnet run --project src/TurboSkimmer.App`.
 - Version: `TurboSkimmer.exe --version` prints the version (from `Directory.Build.props`) and exits 0.
 - Self-test (no window, no screen capture, T6): `dotnet run --project src/TurboSkimmer.App -- --self-test`.
-- Release zip (T12): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`.
+- Release zip (Windows only, from cmd or PowerShell in the repository root):
+  `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`.
+  - It runs both test projects (Release, a TRX counter check like `check.sh`), then publishes a self-contained
+    single-file `TurboSkimmer.exe` for win-x64 into a temp folder.
+  - It checks that the publish folder holds only `TurboSkimmer.exe` and that the .NET host starts it as a
+    self-contained app. Then it runs `--version` (must print the version) and `--self-test --report`
+    (must exit 0), each with a timeout of 180 s.
+  - Output: `release-artifacts/TurboSkimmer-<version>-win-x64.zip` (`TurboSkimmer.exe` and `README.md`) and
+    `release-artifacts/TurboSkimmer-<version>-self-test.txt`. `release-artifacts/` is git-ignored.
+  - Any failure gives exit code 1. The version comes from `Directory.Build.props`.
+  - The first run needs the network: it downloads the win-x64 runtime packs and the ReadyToRun compiler.
 - Namespaces: the root namespace of Core and App is `TurboSkimmer`, so a folder gives `TurboSkimmer.<Folder>`
   (for example `TurboSkimmer.Overlay`). The WPF application class is `TurboSkimmer.App`.
 
@@ -135,6 +145,24 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
   This is a Windows rule (UIPI), not a bug. The README explains it.
 - **Hotkey capture box.** Registered global hotkeys never reach the settings window. Suspend the hotkeys while
   the hotkey box has focus.
+- **Test hotkeys in parallel (T12 finding).** xunit runs test classes in parallel. Two classes that register the
+  same hotkey make each other fail. Give each class its own keys, or put the classes in one collection
+  (`HotkeyCollection` holds the classes that use Ctrl+Alt+Win+F13..F22).
+- **Release publish settings (T12 measurement).** `package.ps1` publishes with `PublishReadyToRun=true` and
+  `EnableCompressionInSingleFile=false`. This gave the fastest first overlay: 323 ms for the first pipeline,
+  against 347 to 408 ms for the other three variants. Compression adds 60 to 340 ms to each start. The exe is
+  about 250 MB; the zip is about 90 MB. Do not trim: WPF does not support trimming.
+- **Publish settings stay in the script (T12).** Keep every publish setting in `package.ps1`, in one place. Do
+  not put `RuntimeIdentifier` or `SelfContained` in a project file: a RuntimeIdentifier makes the offline Linux
+  check restore win-x64 runtime packs that the image does not have. `package.ps1` uses `--artifacts-path` in a
+  temp folder, so the publish build does not touch `bin/` and `obj/` of the source tree.
+- **Single-file extraction (T12).** With `IncludeNativeLibrariesForSelfExtract`, the exe unpacks the WPF native
+  DLLs (about 8 MB) to `%TEMP%\.net\TurboSkimmer\<hash>` at the first start of each build. `package.ps1` sets
+  `DOTNET_BUNDLE_EXTRACT_BASE_DIR` to its temp folder for its own runs.
+- **Windows PowerShell 5.1 in scripts (T12).** With `$ErrorActionPreference = 'Stop'`, one stderr line of a
+  native command can stop the script when the output is redirected: run native commands through
+  `Invoke-Native` (it checks `$LASTEXITCODE`). `Start-Process -ArgumentList` does not quote arguments with
+  spaces. Read `$process.Handle` after `Start-Process -PassThru`, or `ExitCode` can be empty.
 
 ## Shared files: one task at a time
 

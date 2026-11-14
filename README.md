@@ -1,27 +1,321 @@
 # Turbo Skimmer
 
-Turbo Skimmer is a small Windows 11 tray app that makes text easier to skim. Press a hotkey (Ctrl+Alt+B by
-default) and it reads the words on the screen under your mouse with the built-in Windows text recognition.
-Then it draws every word again in the same place, with the first part of the word in **bold**, so your eyes
-jump faster from word to word. It works in every app, because it works on the pixels on the screen.
-Everything runs on your PC: no network, no screenshots saved.
+Turbo Skimmer makes text on your screen easier to skim. Press a hotkey, and Turbo Skimmer reads the words on
+your screen with the text recognition (OCR) that is built into Windows. Then it draws every word again in the
+same place, with the start of the word in **bold**. Your eyes jump faster from word to word.
 
-## Build and test
+Example. A normal sentence:
 
-You need Windows, the .NET SDK 10 (10.0.100 or newer) and Git Bash.
+> Turbo Skimmer makes long pages faster to read.
+
+The same sentence with Turbo Skimmer:
+
+> **Tur**bo **Skim**mer **mak**es **lo**ng **pag**es **fas**ter **t**o **re**ad.
+
+Turbo Skimmer works in every program: a web browser, a PDF reader, Word, a chat app, a game in a window. It
+reads the pixels on the screen, so the program does not need to support it. Everything runs on your PC.
+Turbo Skimmer uses no network and never saves a screenshot.
+
+## Contents
+
+- [What you need](#what-you-need)
+- [Install and start](#install-and-start)
+- [How to use it](#how-to-use-it)
+- [Settings](#settings)
+- [Privacy](#privacy)
+- [Known limits](#known-limits)
+- [Troubleshooting](#troubleshooting)
+- [Uninstall](#uninstall)
+- [Build from source](#build-from-source)
+
+## What you need
+
+- Windows 11, or Windows 10 version 2004 or newer, 64-bit (x64).
+  To see your version, press Win+R, type `winver` and press Enter.
+- A text recognition (OCR) language for the language of your text. Most Windows languages include one, so
+  you usually have it already. If not, see [No OCR language](#no-ocr-language).
+- About 300 MB of free disk space.
+- You do not need to install .NET or anything else. Everything is in `TurboSkimmer.exe`.
+
+## Install and start
+
+1. Download the zip file `TurboSkimmer-<version>-win-x64.zip`.
+2. Right-click the zip file and click **Extract All**. Choose a folder that you keep, for example a new
+   folder `Turbo Skimmer` in your Documents folder.
+3. Open that folder and double-click `TurboSkimmer.exe`.
+   - If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. Windows shows
+     this message for programs that it does not know yet.
+   - The first start can take a few seconds.
+4. Find the Turbo Skimmer icon in the notification area of the taskbar, next to the clock: a white **B** on an
+   indigo badge. If you do not see it, click the small arrow (**^**) next to the clock. To keep the icon
+   visible, drag it from there to the taskbar.
+
+No window opens. Turbo Skimmer waits in the tray until you press the hotkey. If you start it a second time,
+a message tells you that it is already running.
+
+To start Turbo Skimmer each time you sign in to Windows, turn on **Start with Windows** in the settings.
+
+## How to use it
+
+### Bold words: Ctrl+Alt+B
+
+1. Open a page with text, for example a web page or a document.
+2. Press **Ctrl+Alt+B**.
+3. In less than a second, every word on the monitor under your mouse pointer gets a bold start. The bold
+   words cover the original words exactly, in the same size and colour.
+
+The bold text is a still picture over your screen. The program below it continues to run.
+
+The bold text closes at once when you do one of these:
+
+- press **Esc**;
+- click with the mouse (left or right);
+- turn the mouse wheel;
+- press any other key, for example a letter;
+- switch to another window, for example with Alt+Tab;
+- press **Ctrl+Alt+B** again.
+
+Only Esc stays with Turbo Skimmer. A click, a scroll or a letter also goes to the program below, so it works
+as usual: the click moves the text cursor, the page scrolls, and the letter appears.
+
+If Turbo Skimmer finds no text, a message tells you: "Turbo Skimmer found no text to redraw on the screen."
+
+### Live mode: Ctrl+Alt+Shift+B
+
+Live mode keeps the bold text on the screen while you read, scroll and click.
+
+- Press **Ctrl+Alt+Shift+B** to start live mode. You can also right-click the tray icon and click
+  **Live mode**.
+- Turbo Skimmer then reads the screen again two times per second. When the page moves (for example when you
+  scroll), the bold text disappears at once. When the page stops, the bold text comes back on the new text
+  in about a second.
+- Clicks, typing and window switches work as usual and do not stop live mode.
+- To stop live mode, press **Esc**, press **Ctrl+Alt+Shift+B** again, press **Ctrl+Alt+B**, or click
+  **Live mode** in the tray menu again.
+
+While live mode is on, the tray icon tooltip shows "Turbo Skimmer – live mode on", and **Live mode** in the
+tray menu has a check mark.
+
+### Dim the rest of the screen
+
+Turbo Skimmer can make the parts of the screen without text darker, so the text stands out. Turn on
+**Dim parts without text** in the settings, and choose how dark with **Dim strength**.
+
+### The tray menu
+
+Right-click the tray icon to open the menu:
+
+| Item | What it does |
+|------|--------------|
+| **Enabled** | When this has no check mark, the hotkeys do nothing. The icon turns grey. Click it again to turn Turbo Skimmer on. |
+| **Live mode** | Starts or stops live mode. |
+| **Settings…** | Opens the settings window. A double-click on the tray icon also opens it. |
+| **Exit** | Closes Turbo Skimmer. The hotkeys stop working until you start it again. |
+
+Point at the tray icon to see the hotkey. After the first use, the tooltip also shows the time of the last
+overlay, for example "Last overlay: 640 ms".
+
+### Screenshots
+
+Screenshots and screen recordings show your screen without the bold text. Turbo Skimmer also never reads its
+own bold text.
+
+## Settings
+
+Right-click the tray icon and click **Settings…**. Change what you want, then click **Save**. The changes work
+at once; you do not need to restart Turbo Skimmer. **Cancel** (or Esc) closes the window without changes.
+**Restore defaults** puts every setting back to its default value; click **Save** to keep them.
+
+| Setting | What it does | Default |
+|---------|--------------|---------|
+| **Hotkey** | The key combination that shows the bold words. | Ctrl+Alt+B |
+| **Live mode hotkey** | The key combination that starts and stops live mode. It must be different from the hotkey. | Ctrl+Alt+Shift+B |
+| **Bold ratio** | How much of each word with 5 or more letters is bold, from 10% to 90%. Shorter words always get 1 bold letter (1 to 3 letters) or 2 bold letters (4 letters). The preview under the slider shows the result. | 50% |
+| **Font** | The font of the redrawn words. | Segoe UI |
+| **OCR language** | The language of the text that you want to read. **Automatic (Windows language)** uses your Windows languages. The list shows only the languages that Windows can read. | Automatic |
+| **What to read** | **The whole monitor under the mouse**, or **Only the active window** (the window that you use). A window is smaller, so it is also faster. | The whole monitor under the mouse |
+| **Start with Windows** | Starts Turbo Skimmer when you sign in to Windows. | Off |
+| **Dim parts without text** | Makes the parts of the screen without text darker, to help you focus. | Off |
+| **Dim strength** | How dark the parts without text become, from 5% to 60%. | 25% |
+
+### Change the hotkey
+
+1. Open the settings.
+2. Click in the **Hotkey** box.
+3. Press the new combination. It must have Ctrl, Alt or Win, and one other key, for example Ctrl+Alt+R.
+4. Click **Save**.
+
+If another program already uses the combination, a red message appears under the box, and the old hotkey
+continues to work. Choose another combination. Do the same for the **Live mode hotkey** box.
+
+### The settings file
+
+Turbo Skimmer keeps its settings in `%AppData%\TurboSkimmer\settings.json`. Use the settings window to change
+them. One setting is only in this file: `liveIntervalMs`, the time between two reads in live mode, from 250 to
+2000 milliseconds (default 500). To change it, exit Turbo Skimmer, edit the file with Notepad, and start
+Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an allowed value and tells you.
+
+## Privacy
+
+- Everything runs on your PC. Turbo Skimmer has no network code: it never sends anything to the internet.
+  An automated test checks this.
+- Turbo Skimmer keeps the screen pictures only in memory, and only while it needs them. It never saves a
+  screenshot.
+- It never saves or logs the text that it reads from your screen.
+- It saves only these files, in `%AppData%\TurboSkimmer`:
+  - `settings.json`: your settings;
+  - `errors.log`: technical error details (for example an error code), never text from your screen.
+- **Start with Windows** adds the value `TurboSkimmer` to your Windows start-up list
+  (`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`).
+- The first time that a version of Turbo Skimmer starts, it unpacks a few helper files (parts of Windows
+  Presentation Foundation, no data) to `%TEMP%\.net\TurboSkimmer`.
+
+## Known limits
+
+- **Games in exclusive full screen.** Windows cannot capture a game in exclusive full-screen mode: Turbo
+  Skimmer sees a black screen there. In the game settings, choose **borderless window** (or "windowed full
+  screen").
+- **Programs that run as administrator.** When a program that runs as administrator is in front, Windows
+  does not let Turbo Skimmer see your keys and clicks in that program. The hotkey, Esc and clicks in that
+  program can then do nothing. Click the taskbar or a window of another program, then use Turbo Skimmer as
+  usual. This is a Windows safety rule.
+- **Rotated text.** Turbo Skimmer reads only horizontal text. It does not redraw vertical, rotated or
+  strongly slanted text.
+- **Protected windows.** Some programs block screen capture (for example some video players and password
+  managers). Turbo Skimmer finds no text in them.
+- **Small or blurry text.** Very small, blurry or decorative text can be missed or read wrong.
+- **One monitor at a time.** The hotkey reads only the monitor under the mouse pointer (or only the active
+  window).
+- **Live mode and videos.** Live mode does not show the overlay while a large video or animation plays (more
+  than a quarter of the capture area).
+- **Live mode and small changes.** If a small area changes back and forth quickly (a tooltip shown twice, a
+  Play/Pause button), live mode can show old words there until the next change. To read the screen again,
+  press Ctrl+Alt+Shift+B two times (stop and start live mode).
+- **Windows text recognition.** Microsoft supports the Windows text recognition only for apps with a package
+  identity (apps from an installer package or the Store). Turbo Skimmer is a single exe without a package,
+  and the text recognition works on Windows 10 and 11 today. A later Windows update can block this. Then
+  Turbo Skimmer shows "Windows text recognition is not available", and a new version of Turbo Skimmer with a
+  package is necessary.
+
+## Troubleshooting
+
+### The hotkey is in use
+
+If another program already uses the hotkey, Turbo Skimmer shows a message, for example: "Ctrl+Alt+B is
+already used by another program, so Turbo Skimmer can't use it." The tray icon tooltip then shows "Turbo
+Skimmer – hotkey in use".
+
+1. Right-click the tray icon and click **Settings…**.
+2. Choose another hotkey (see [Change the hotkey](#change-the-hotkey)) and click **Save**.
+
+### No OCR language
+
+If Windows has no text recognition for your language, Turbo Skimmer shows a message: "Turbo Skimmer cannot
+read text, because Windows has no text recognition (OCR) language." To add a language:
+
+1. Open Windows **Settings** > **Time & language** > **Language & region**.
+2. Click **Add a language**, choose the language of your text, and install it. Make sure that its language
+   features are installed too.
+3. Exit Turbo Skimmer and start it again.
+
+Or add only the text recognition for a language with PowerShell. Right-click **Start**, click **Terminal
+(Admin)** or **Windows PowerShell (Admin)**, and run this command. Replace `en-US` with your language:
+
+```
+Add-WindowsCapability -Online -Name Language.OCR~~~en-US~0.0.1.0
+```
+
+To see which text recognition languages you have, run this command in the same window:
+`Get-WindowsCapability -Online -Name Language.OCR* | Where-Object State -eq Installed`.
+
+If you chose a language in the **OCR language** setting that Windows does not have, Turbo Skimmer tells you
+which language to add. You can also choose **Automatic (Windows language)**.
+
+### The bold text is slow to appear
+
+Normally the bold text appears in less than a second. The first time after Turbo Skimmer starts, it can take
+a little longer. The tray icon tooltip shows the time of the last overlay.
+
+- Choose **Only the active window** in the settings: a smaller area is faster to read.
+- A very large monitor (for example 4K) with a lot of text takes longer.
+- Close programs that use a lot of processor power, for example a game or a video export.
+- Test the speed. Open a command prompt in the folder with `TurboSkimmer.exe` (in File Explorer, click the
+  address bar, type `cmd` and press Enter). Then run:
+
+  ```
+  start /wait TurboSkimmer.exe --self-test --report "%TEMP%\turbo-skimmer-self-test.txt"
+  notepad "%TEMP%\turbo-skimmer-self-test.txt"
+  ```
+
+  The report shows a "Speed" line for a page with a lot of text on a 2560x1440 screen. The total is under
+  2000 ms on a normal PC. The last line is `Result: PASS`. Delete the file afterwards.
+
+### Other messages
+
+- "Turbo Skimmer is already running. Find it in the tray, next to the clock." Turbo Skimmer already runs.
+  Look for the icon next to the clock.
+- A message about a setting that was changed to an allowed value: a value in `settings.json` was not valid.
+  Open the settings, check the values and click **Save**.
+- A message that says "The details are in errors.log": the file `%AppData%\TurboSkimmer\errors.log` has
+  technical details. It never contains text from your screen.
+
+## Uninstall
+
+The easy way:
+
+1. Right-click the tray icon and click **Exit**.
+2. Open a command prompt in the folder with `TurboSkimmer.exe` (in File Explorer, click the address bar, type
+   `cmd` and press Enter).
+3. Run `TurboSkimmer.exe --uninstall`. A message tells you that Turbo Skimmer removed its settings and its
+   start-with-Windows entry.
+4. Delete `TurboSkimmer.exe` (and its folder, if you made one).
+
+By hand:
+
+1. Open the settings, turn off **Start with Windows**, and click **Save**.
+2. Right-click the tray icon and click **Exit**.
+3. Delete the folder `%AppData%\TurboSkimmer` (type `%AppData%` in the File Explorer address bar to open it).
+4. Delete `TurboSkimmer.exe`.
+
+You can also delete the folder `%TEMP%\.net\TurboSkimmer`. It has the helper files that Turbo Skimmer unpacks
+when it starts for the first time. Windows can also delete it when it cleans temporary files.
+
+## Build from source
+
+You need Windows 10 or 11, the [.NET SDK 10](https://dotnet.microsoft.com/download) (10.0.100 or newer) and
+Git Bash (from Git for Windows).
+
+Build the solution and run every automated test:
 
 ```
 bash scripts/ci/check.sh
 ```
 
-This one command builds the whole solution and runs every automated test. It stops with an error when
-something fails.
+The check stops with an error and a non-zero exit code when something fails. To run the same check as the
+build server (Linux, offline, needs Docker): `bash scripts/ci/check-in-docker.sh`.
 
-To run the same check as Agent Manager (Linux, offline, needs Docker):
+Make the release zip (from cmd or PowerShell in the repository folder):
 
 ```
-bash scripts/ci/check-in-docker.sh
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1
 ```
 
-Run the app from source: `dotnet run --project src/TurboSkimmer.App`.
-Show the version: `TurboSkimmer.exe --version`.
+The script runs the tests, publishes one self-contained `TurboSkimmer.exe`, runs it with `--version` and
+`--self-test`, and makes `release-artifacts\TurboSkimmer-<version>-win-x64.zip` (`TurboSkimmer.exe` and this
+README). It also writes the self-test report `release-artifacts\TurboSkimmer-<version>-self-test.txt`. The
+first run needs the internet, to download the Windows runtime packages. The version is in
+`Directory.Build.props`.
+
+Run from source: `dotnet run --project src/TurboSkimmer.App`.
+
+Command-line options of `TurboSkimmer.exe`:
+
+| Option | What it does |
+|--------|--------------|
+| (none) | Starts Turbo Skimmer in the tray. |
+| `--version` | Prints the version and ends. |
+| `--self-test [--report <file>]` | Tests the full overlay pipeline on test pages, without a window and without a screen capture. Prints a report (and writes it to the file). Exit code 0: pass, 1: fail, 2: no OCR language. |
+| `--uninstall` | Removes the settings folder and the start-with-Windows entry. Exit Turbo Skimmer first. |
+| `--autostart` | Used by **Start with Windows**: a normal start, but without a message when Turbo Skimmer already runs. |
+
+The rules for developers are in `AGENTS.md`, and the plan is in `docs/PLAN.md`.

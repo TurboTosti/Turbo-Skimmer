@@ -38,20 +38,20 @@ internal sealed class WordGlyphs
     public const double StretchStep = 0.02;
 
     [ThreadStatic]
-    private static Dictionary<(string FontFamily, WordSplit Split), WordGlyphs>? t_cache;
+    private static Dictionary<(string FontFamily, WordSplit Split, bool SeparateRest), WordGlyphs>? t_cache;
 
     /// <summary>The glyph runs at <see cref="ReferenceSizePx"/>, or null when the text is not plain glyph runs.</summary>
-    private readonly GlyphRun[]? _runs;
+    private readonly (GlyphRun Run, bool IsRest)[]? _runs;
     private readonly int _glyphCount;
     private readonly WordSplit _split;
     private readonly string _fontFamily;
 
-    private WordGlyphs(WordSplit split, string fontFamily, GlyphRun[]? runs, InkMetrics metrics)
+    private WordGlyphs(WordSplit split, string fontFamily, (GlyphRun Run, bool IsRest)[]? runs, InkMetrics metrics)
     {
         _split = split;
         _fontFamily = fontFamily;
         _runs = runs;
-        _glyphCount = runs?.Sum(run => run.GlyphIndices.Count) ?? 0;
+        _glyphCount = runs?.Sum(run => run.Run.GlyphIndices.Count) ?? 0;
         Metrics = metrics;
     }
 
@@ -68,13 +68,14 @@ internal sealed class WordGlyphs
     /// <summary>The glyphs of the word, from the cache of this thread or newly formatted.</summary>
     /// <param name="split">The word split: Lead and Rest in normal weight, Bold in bold weight.</param>
     /// <param name="fontFamily">The font family name. WPF uses a fallback font when the family is missing.</param>
-    public static WordGlyphs Get(WordSplit split, string fontFamily)
+    /// <param name="separateRest">Keep Rest runs separate so they can use a different brush.</param>
+    public static WordGlyphs Get(WordSplit split, string fontFamily, bool separateRest = false)
     {
         t_cache ??= [];
-        var key = (fontFamily, split);
+        var key = (fontFamily, split, separateRest);
         if (!t_cache.TryGetValue(key, out WordGlyphs? glyphs))
         {
-            glyphs = Create(split, fontFamily);
+            glyphs = Create(split, fontFamily, separateRest);
             if (t_cache.Count >= MaxCacheEntries)
             {
                 t_cache.Clear();
@@ -99,11 +100,12 @@ internal sealed class WordGlyphs
     /// </remarks>
     /// <param name="baselineY">The baseline. Give a whole pixel, as WPF text does: a baseline between two pixels
     /// blurs the glyphs and moves their ink.</param>
-    public void Draw(DrawingContext context, Brush brush, double sizePx, double scaleX, double originX, double baselineY)
+    public void Draw(DrawingContext context, Brush brush, double sizePx, double scaleX, double originX, double baselineY,
+        Brush? restBrush = null)
     {
         if (_runs is null || !(Metrics.InkWidth > 0))
         {
-            DrawAsText(context, brush, sizePx, scaleX, originX, baselineY);
+            DrawAsText(context, brush, sizePx, scaleX, originX, baselineY, restBrush);
             return;
         }
 
@@ -125,9 +127,10 @@ internal sealed class WordGlyphs
         double scale = emSize / ReferenceSizePx;
         double penX = inkLeft - (Metrics.InkLeft * emSize);
         int glyphsLeft = _glyphCount;
-        foreach (GlyphRun run in _runs)
+        foreach ((GlyphRun run, bool isRest) in _runs)
         {
-            context.DrawGlyphRun(brush, Resize(run, scale, penX, baselineY, gap, ref glyphsLeft, out double added));
+            context.DrawGlyphRun(isRest ? restBrush ?? brush : brush,
+                Resize(run, scale, penX, baselineY, gap, ref glyphsLeft, out double added));
             penX += added;
         }
 
@@ -138,12 +141,13 @@ internal sealed class WordGlyphs
     }
 
     /// <summary>The exact way for text that is not plain glyph runs: format it at the final size.</summary>
-    private void DrawAsText(DrawingContext context, Brush brush, double sizePx, double scaleX, double originX, double baselineY)
+    private void DrawAsText(DrawingContext context, Brush brush, double sizePx, double scaleX, double originX, double baselineY,
+        Brush? restBrush)
     {
         var transform = new ScaleTransform(scaleX, 1, originX, baselineY);
         transform.Freeze();
         context.PushTransform(transform);
-        FormattedText text = OverlayText.Format(_split, _fontFamily, sizePx, brush);
+        FormattedText text = OverlayText.Format(_split, _fontFamily, sizePx, brush, restBrush);
         context.DrawText(text, new Point(originX, baselineY - text.Baseline));
         context.Pop();
     }
@@ -181,9 +185,10 @@ internal sealed class WordGlyphs
             run.DeviceFontName, run.ClusterMap, run.CaretStops, run.Language);
     }
 
-    private static WordGlyphs Create(WordSplit split, string fontFamily)
+    private static WordGlyphs Create(WordSplit split, string fontFamily, bool separateRest)
     {
-        FormattedText text = OverlayText.Format(split, fontFamily, ReferenceSizePx, Brushes.Black);
+        FormattedText text = OverlayText.Format(split, fontFamily, ReferenceSizePx, Brushes.Black,
+            separateRest ? Brushes.White : null);
         double advance = text.WidthIncludingTrailingWhitespace / ReferenceSizePx;
         var origin = new Point(0, -text.Baseline);
         var drawing = new DrawingGroup();
@@ -192,7 +197,7 @@ internal sealed class WordGlyphs
             context.DrawText(text, origin);
         }
 
-        var runs = new List<GlyphRun>();
+        var runs = new List<(GlyphRun Run, bool IsRest)>();
         bool plain = CollectRuns(drawing, runs);
         Rect ink = plain ? OutlineBounds(runs) : text.BuildGeometry(origin).Bounds;
         InkMetrics metrics = ink.IsEmpty
@@ -204,10 +209,10 @@ internal sealed class WordGlyphs
 
     /// <summary>The bounds of the glyph outlines: the same bounds as <c>FormattedText.BuildGeometry</c>, which
     /// <see cref="Diagnostics.SyntheticPage"/> uses for the real ink. Empty when no glyph has ink.</summary>
-    private static Rect OutlineBounds(List<GlyphRun> runs)
+    private static Rect OutlineBounds(List<(GlyphRun Run, bool IsRest)> runs)
     {
         Rect bounds = Rect.Empty;
-        foreach (GlyphRun run in runs)
+        foreach ((GlyphRun run, _) in runs)
         {
             bounds.Union(run.BuildGeometry().Bounds);
         }
@@ -218,12 +223,13 @@ internal sealed class WordGlyphs
     /// <summary>Collects the glyph runs of plain text. Returns false when the drawing has anything else (a
     /// transform, a clip, an opacity or another drawing type): then the word is drawn as text. A guideline set
     /// is allowed: WPF adds one to snap the baseline, and <see cref="Draw"/> gets a whole-pixel baseline.</summary>
-    private static bool CollectRuns(Drawing drawing, List<GlyphRun> runs)
+    private static bool CollectRuns(Drawing drawing, List<(GlyphRun Run, bool IsRest)> runs)
     {
         switch (drawing)
         {
             case GlyphRunDrawing glyphs:
-                runs.Add(glyphs.GlyphRun);
+                // The marker identifies Rest after WPF splits runs for scripts and fallback fonts.
+                runs.Add((glyphs.GlyphRun, Equals(glyphs.ForegroundBrush, Brushes.White)));
                 return true;
             case DrawingGroup group when IsPlain(group):
                 foreach (Drawing child in group.Children)

@@ -8,6 +8,7 @@ using System.Windows.Media;
 using TurboSkimmer.Bolding;
 using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Hotkeys;
+using TurboSkimmer.Imaging;
 using TurboSkimmer.Ocr;
 
 namespace TurboSkimmer.Settings;
@@ -67,6 +68,8 @@ internal partial class SettingsWindow : Window
         StartWithWindows.IsChecked = settings.StartWithWindows;
         DimEnabled.IsChecked = settings.DimEnabled;
         DimStrength.Value = settings.DimOpacity;
+        FadeRestEnabled.IsChecked = settings.FadeRestEnabled;
+        FadeStrength.Value = settings.FadeRestStrength;
         ShowErrors(new(true));
         UpdatePreview();
     }
@@ -82,6 +85,8 @@ internal partial class SettingsWindow : Window
         StartWithWindows = StartWithWindows.IsChecked == true,
         DimEnabled = DimEnabled.IsChecked == true,
         DimOpacity = DimStrength.Value,
+        FadeRestEnabled = FadeRestEnabled.IsChecked == true,
+        FadeRestStrength = FadeStrength.Value,
     };
 
     private void OnHotkeyFocus(object sender, KeyboardFocusChangedEventArgs e) => _hotkeys.Suspend();
@@ -114,21 +119,33 @@ internal partial class SettingsWindow : Window
     }
 
     private void OnPreviewChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => UpdatePreview();
+    private void OnFadeChanged(object sender, RoutedEventArgs e) => UpdatePreview();
     private void OnFontChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
 
     private void UpdatePreview()
     {
         if (!_ready) return;
+        FadeValue.Text = $"{FadeStrength.Value:P0}";
         RatioValue.Text = $"{Ratio.Value:P0}";
         Preview.FontFamily = new FontFamily(FontChoice.SelectedItem as string ?? AppSettings.DefaultFontFamily);
         Preview.Inlines.Clear();
+        Brush restBrush = Preview.Foreground;
+        if (FadeRestEnabled.IsChecked == true)
+        {
+            Color foreground = ((SolidColorBrush)Preview.Foreground).Color;
+            Color background = ((SolidColorBrush)Background).Color;
+            Rgb faded = WordFade.Blend(new(foreground.R, foreground.G, foreground.B),
+                new(background.R, background.G, background.B), FadeStrength.Value);
+            restBrush = new SolidColorBrush(Color.FromRgb(faded.R, faded.G, faded.B));
+            restBrush.Freeze();
+        }
         const string paragraph = "Reading becomes easier when the beginning of each word stands out. Try another font or bold ratio.";
         foreach (string word in paragraph.Split(' '))
         {
             WordSplit split = BoldSplitter.Split(word, Ratio.Value);
             Preview.Inlines.Add(new Run(split.Lead));
             Preview.Inlines.Add(new Run(split.Bold) { FontWeight = FontWeights.Bold });
-            Preview.Inlines.Add(new Run(split.Rest + " "));
+            Preview.Inlines.Add(new Run(split.Rest + " ") { Foreground = restBrush });
         }
     }
 

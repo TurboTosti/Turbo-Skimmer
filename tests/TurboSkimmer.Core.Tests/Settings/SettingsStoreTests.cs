@@ -26,6 +26,8 @@ public sealed class SettingsStoreTests : IDisposable
         StartWithWindows = true,
         DimEnabled = true,
         DimOpacity = 0.4,
+        FadeRestEnabled = true,
+        FadeRestStrength = 0.7,
         LiveIntervalMs = 750,
     };
 
@@ -79,6 +81,8 @@ public sealed class SettingsStoreTests : IDisposable
         string json = File.ReadAllText(SettingsPath);
 
         Assert.Contains("\"boldRatio\": 0.65", json, StringComparison.Ordinal);
+        Assert.Contains("\"fadeRestEnabled\": true", json, StringComparison.Ordinal);
+        Assert.Contains("\"fadeRestStrength\": 0.7", json, StringComparison.Ordinal);
         Assert.Contains("\"scope\": \"activeWindow\"", json, StringComparison.Ordinal);
         Assert.Contains("\"hotkey\": \"Ctrl+Shift+F12\"", json, StringComparison.Ordinal);
         Assert.Contains("\"version\": 1", json, StringComparison.Ordinal);
@@ -273,6 +277,30 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(new AppSettings { DimEnabled = true }, result.Settings);
         Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void Load_OldSettingsWithoutFade_UsesFadeDefaults()
+    {
+        WriteJson("""{ "version": 1, "boldRatio": 0.7, "dimEnabled": true, "dimOpacity": 0.3 }""");
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+        Assert.False(result.Settings.FadeRestEnabled);
+        Assert.Equal(0.4, result.Settings.FadeRestStrength);
+        Assert.Equal(0.7, result.Settings.BoldRatio);
+        Assert.True(result.Settings.DimEnabled);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Theory]
+    [InlineData(-1, 0.1)]
+    [InlineData(2, 0.8)]
+    public void Load_InvalidFadeStrength_ClampsWithWarning(int value, double expected)
+    {
+        WriteJson($$"""{ "fadeRestEnabled": true, "fadeRestStrength": {{value}} }""");
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+        Assert.True(result.Settings.FadeRestEnabled);
+        Assert.Equal(expected, result.Settings.FadeRestStrength);
+        Assert.Contains("fade strength", Assert.Single(result.Warnings), StringComparison.Ordinal);
     }
 
     [Fact]

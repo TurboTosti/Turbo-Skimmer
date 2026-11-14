@@ -122,3 +122,16 @@ what you should see.
 ## Final review (manager)
 - Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
 - Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).
+
+## T15: Fade the rest of each word
+
+- T15: Open Settings. Turn on **Fade the rest of each word**. The preview fades only the letters after each bold start.
+- T15: Set **Fade strength** to 10%, then 80%. The preview shows a slight fade, then a strong fade.
+- T15: Turn fading off. The slider becomes disabled. The preview uses the original text colour for every letter.
+- T15: Save fading at 80%. Reopen Settings. The checkbox stays selected and the slider shows 80%.
+- T15: Change the fade controls, then click Cancel. Reopen Settings. The saved values remain.
+- T15: Click Restore defaults. Fading becomes off and strength becomes 40%. Save to keep these values.
+- T15: Use the normal overlay on light and dark pages. Compare fading off, 10%, and 80%. Bold starts keep their original colour.
+- T15: Include words with leading punctuation or numbers. These prefixes keep their original colour when fading is on.
+- T15: Repeat the light and dark page checks with **Dim parts without text** on and off. Fading stays the same.
+- T15: Turn on live mode with fading at 80%. Scroll, then stop. Updated words have faded ends and unchanged bold starts.

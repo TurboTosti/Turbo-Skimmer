@@ -67,6 +67,10 @@ To start Turbo Skimmer each time you sign in to Windows, turn on **Start with Wi
 
 The bold text is a still picture over your screen. The program below it continues to run.
 
+Turn on **Fade the rest of each word** in Settings to make each bold start stand out more.
+**Fade strength** moves the remaining letters toward the page background colour, from 10% to 80% (default 40%).
+The preview shows the effect. It works in normal and live mode, with screen dimming on or off.
+
 The bold text closes at once when you do one of these:
 
 - press **Esc**;
@@ -133,6 +137,8 @@ at once; you do not need to restart Turbo Skimmer. **Cancel** (or Esc) closes th
 | **Live mode hotkey** | The key combination that starts and stops live mode. It must be different from the hotkey. | Ctrl+Alt+Shift+B |
 | **Bold ratio** | How much of each word with 5 or more letters is bold, from 10% to 90%. Shorter words always get 1 bold letter (1 to 3 letters) or 2 bold letters (4 letters). The preview under the slider shows the result. | 50% |
 | **Font** | The font of the redrawn words. | Segoe UI |
+| **Fade the rest of each word** | Fades the part after each bold start toward the page background colour. Bold starts and leading punctuation keep their colour. | Off |
+| **Fade strength** | How much the remaining letters fade, from 10% to 80%. Available when fading is on. | 40% |
 | **OCR language** | The language of the text that you want to read. **Automatic (Windows language)** uses your Windows languages. The list shows only the languages that Windows can read. | Automatic |
 | **What to read** | **The whole monitor under the mouse**, or **Only the active window** (the window that you use). A window is smaller, so it is also faster. | The whole monitor under the mouse |
 | **Start with Windows** | Starts Turbo Skimmer when you sign in to Windows. | Off |

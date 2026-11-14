@@ -39,6 +39,8 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 | R23 | Done when: dark-mode and light-mode text both render in the correct colours. | T3, T5, T6 |
 | R24 | Done when: Esc, a click or the hotkey closes the overlay at once. | T7 |
 | R25 | Done when: a README explains how to build, run, change the hotkey and uninstall. | T12 |
+| R26 | Live mode works on the user's PC: the overlay shows on a normal page within about 2 s, also when a part of the screen keeps changing (the user's report, 2026-11-14). When live mode stops, `errors.log` gets one summary line with counts only. | T14 |
+| R27 | Option "Fade the rest of each word": the part after the bold start is drawn closer to the background colour, with a strength setting. Off by default (the user's request, 2026-11-14). | T15 |
 
 ## Decisions
 
@@ -287,3 +289,11 @@ text do not agree, do what the note says.
 - **T12: test hotkeys in SettingsHotkeyTests (T8 review).** `tests/TurboSkimmer.Windows.Tests/Settings/SettingsHotkeyTests.cs`
   uses Ctrl+Alt+Shift+Win+F13..F16, which includes the Office key. Change these to Ctrl+Alt+Win+F13..F16
   (AGENTS.md, safety rules).
+- **T14, T15, T16: work after release 0.1.0 (the user's requests, 2026-11-14).**
+  - T14: on the user's PC, live mode seems not to work. The running build is 0.1.0 with T13, and `errors.log` is
+    empty. So the loop runs, but the overlay does not show. Agents may not capture the user's screen: reproduce
+    with synthetic frames in `LoopRig` and Core tests. The summary line in `errors.log` lets the user report
+    what happens on the real screen.
+  - T15: the fade colour is `Rgb.Lerp(Foreground, Background, strength)` or the same blend. The bold part keeps
+    the original text colour, so the self-test colour checks do not change.
+  - T16: version 0.2.0 after T14 and T15. Then run the full release check.

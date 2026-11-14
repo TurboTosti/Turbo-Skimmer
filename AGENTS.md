@@ -168,15 +168,15 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 
 | File | Who may change it, in this order |
 |------|----------------------------------|
-| `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.gitattributes`, `.gitignore`, `docker/check.Dockerfile`, `scripts/ci/*` | T1, then T12. Others: report the need. |
+| `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.gitattributes`, `.gitignore`, `docker/check.Dockerfile`, `scripts/ci/*` | T1, then T12, then T16 (version 0.2.0). Others: report the need. |
 | `TurboSkimmer.sln`, all `*.csproj` | T1 creates them. T9 adds the icon to the App project. T12 may add publish settings. SDK-style projects include new `.cs` files by themselves. |
-| `src/TurboSkimmer.Core/Settings/AppSettings.cs` | T2 only (it defines every field, also for T8, T10, T11). |
+| `src/TurboSkimmer.Core/Settings/AppSettings.cs` | T2 (it defines every field, also for T8, T10, T11), then T15 (the fade fields). |
 | `src/TurboSkimmer.Core/Layout/OverlayLayout.cs`, `OverlayScene.cs` | T5, then T6 (calibration). |
 | `src/TurboSkimmer.App/Program.cs` | T1 → T6 (`--self-test`) → T7 (app start) → T8 (`--uninstall`). |
 | `src/TurboSkimmer.App/Tray/TrayIcon.cs` | T7 creates it. T8, T9, T10 each add their part in their own method; do not reformat the file. |
 | `src/TurboSkimmer.App/Overlay/OverlayController.cs` | T7, then T10, then T13. |
-| `src/TurboSkimmer.App/Overlay/OverlayRenderer.cs` | T6, then T11. |
-| `README.md` | T1 (skeleton), T12 (full text). Others: put README notes in the hand-in report. |
+| `src/TurboSkimmer.App/Overlay/OverlayRenderer.cs` | T6, then T11, then T15. |
+| `README.md` | T1 (skeleton), T12 (full text). T14 and T15 each change only the parts about their feature. Others: put README notes in the hand-in report. |
 | `docs/MANUAL-TESTS.md` | Every task, only in its own section. |
 | `AGENTS.md`, `docs/PLAN.md` | The manager. T1 and T12 may edit "Build and test" and "Pitfalls". |
 

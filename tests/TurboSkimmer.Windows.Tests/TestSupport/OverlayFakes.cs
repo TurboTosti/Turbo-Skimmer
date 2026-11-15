@@ -168,6 +168,9 @@ internal sealed class FakeSurface : IOverlaySurface
 
     public Exception? ShowError { get; set; }
 
+    /// <summary>Runs after each show, so a test can check the overlay that the screen shows now.</summary>
+    public Action? OnShow { get; set; }
+
     public void Show(PixelRect screenRect, BitmapSource bitmap)
     {
         Journal?.Add("show");
@@ -179,6 +182,7 @@ internal sealed class FakeSurface : IOverlaySurface
         Shown.Add(screenRect);
         IsVisible = true;
         IsConcealed = false;
+        OnShow?.Invoke();
     }
 
     public void Hide()

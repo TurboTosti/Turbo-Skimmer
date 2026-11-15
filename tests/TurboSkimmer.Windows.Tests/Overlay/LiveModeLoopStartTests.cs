@@ -26,6 +26,9 @@ public sealed class LiveModeLoopStartTests(ITestOutputHelper output)
     /// <summary>A log panel: 6 x 4 tiles, 40 % of the region.</summary>
     private static readonly PixelRect LogPanel = new(0, 0, 384, 256);
 
+    /// <summary>A small panel: 3 x 2 tiles, 10 % of the region. <see cref="LogWord"/> is on it.</summary>
+    private static readonly PixelRect SmallPanel = new(0, 0, 192, 128);
+
     private static readonly PixelRect QuietWord = new(460, 80, 60, 12);
 
     private static readonly PixelRect LogWord = new(40, 40, 60, 12);
@@ -110,21 +113,55 @@ public sealed class LiveModeLoopStartTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FirstCycle_OnAPageWithABigAreaThatChangesInEachCapture_ShowsWhenTheFirstOcrCallEnds()
+    public void FirstCycle_OnAPageWithABigAreaThatChangesInEachCapture_ShowsWhenTheFirstOcrCallEndsAndTheBigChangeStillConcealsIt()
     {
         StaRunner.Run(() =>
         {
             LoopRig rig = NewRig(OcrMs);
             rig.Frame = capture => TestFrames.WithBlock(Paper, LogPanel, capture + 1);
-            TimeSpan? firstFrame = null;
-            rig.Loop.FrameShown += (_, _) => firstFrame ??= rig.Clock.Now;
+            var shownAt = new List<double>();
+            rig.Loop.FrameShown += (_, _) => shownAt.Add(rig.Clock.Now.TotalMilliseconds);
 
             rig.Loop.Start();
             RunFor(rig, 3000);
+            rig.Loop.Stop();
 
-            output.WriteLine($"Busy page, OCR {OcrMs:F0} ms: the first live frame showed {firstFrame?.TotalMilliseconds:F0} ms after the start.");
-            Assert.Equal(TimeSpan.FromMilliseconds(OcrMs), firstFrame);
-            Assert.True(rig.Surface.ShowsPixels);
+            string summary = rig.Log.Entries[^1].Message;
+            output.WriteLine($"Busy page with a big area (40 %), OCR {OcrMs:F0} ms: live frames showed at {string.Join(", ", shownAt)} ms after the start.");
+            output.WriteLine(summary);
+            // The log panel has 24 of 60 tiles (40 %). Until its tiles are animated, each change is a big change, and
+            // T20 keeps the full conceal for it: the look after the first show conceals the first frame. The next
+            // result shows without the words of the animated panel, and stays.
+            Assert.Equal([OcrMs, 2 * OcrMs], shownAt);
+            Assert.Equal(1, rig.Surface.ConcealCount);
+            Assert.Equal([QuietWord], rig.Renderer.Pages[^1].Lines.SelectMany(line => line.Words).Select(word => word.Bounds));
+            Assert.Contains("first frame after 550 ms (the start waited 0 ms), first stable frame after 1100 ms, 1 results dropped", summary, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FirstCycle_OnAPageWithASmallAreaThatChangesInEachCapture_ShowsWhenTheFirstOcrCallEndsAndStays()
+    {
+        StaRunner.Run(() =>
+        {
+            LoopRig rig = NewRig(OcrMs);
+            rig.Frame = capture => TestFrames.WithBlock(Paper, SmallPanel, capture + 1);
+            var shownAt = new List<double>();
+            rig.Loop.FrameShown += (_, _) => shownAt.Add(rig.Clock.Now.TotalMilliseconds);
+
+            rig.Loop.Start();
+            RunFor(rig, 3000, () => Assert.True(shownAt.Count == 0 || rig.Surface.ShowsPixels));
+            rig.Loop.Stop();
+
+            string summary = rig.Log.Entries[^1].Message;
+            output.WriteLine($"Busy page with a small area (10 %), OCR {OcrMs:F0} ms: live frames showed at {string.Join(", ", shownAt)} ms after the start.");
+            output.WriteLine(summary);
+            // T20: the panel has 6 of 60 tiles, so each change is a small change. The look after the first show shows
+            // the first frame again without the panel word; the overlay is never concealed.
+            Assert.Equal(OcrMs, shownAt[0]);
+            Assert.Equal(0, rig.Surface.ConcealCount);
+            Assert.Equal([QuietWord], rig.Renderer.Pages[^1].Lines.SelectMany(line => line.Words).Select(word => word.Bounds));
+            Assert.Contains("first frame after 550 ms (the start waited 0 ms), first stable frame after 550 ms, 0 results dropped", summary, StringComparison.Ordinal);
         });
     }
 
@@ -158,13 +195,15 @@ public sealed class LiveModeLoopStartTests(ITestOutputHelper output)
     private static OcrPage WordsPage() => new(Region.Width, Region.Height,
         [new OcrLineBox([new OcrWordBox("Quiet", QuietWord)]), new OcrLineBox([new OcrWordBox("Log", LogWord)])]);
 
-    /// <summary>Moves the fake clock in steps of 100 ms for <paramref name="milliseconds"/>.</summary>
-    private static void RunFor(LoopRig rig, double milliseconds)
+    /// <summary>Moves the fake clock in steps of 100 ms for <paramref name="milliseconds"/>, and runs
+    /// <paramref name="check"/> after each step.</summary>
+    private static void RunFor(LoopRig rig, double milliseconds, Action? check = null)
     {
         TimeSpan end = rig.Clock.Now + TimeSpan.FromMilliseconds(milliseconds);
         while (rig.Clock.Now < end)
         {
             rig.Clock.AdvanceMs(100);
+            check?.Invoke();
         }
     }
 }

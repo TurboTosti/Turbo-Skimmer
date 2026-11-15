@@ -33,8 +33,9 @@ public sealed class LiveModeLoopSummaryTests(ITestOutputHelper output)
             output.WriteLine(line);
             Assert.Null(error);
             AssertNoScreenText(line);
-            Assert.StartsWith($"{LiveModeLoop.SummaryStart} 2 s, 4 cycles, 2 frames shown (last 2 words), first frame after 0 ms (the start waited 0 ms), 0 results dropped, 0 empty results, OCR 2 times", line, StringComparison.Ordinal);
-            Assert.Contains("; cycles: 2 changed, 2 unchanged, 0 settled, 0 moving; ", line, StringComparison.Ordinal);
+            // The first frame stayed 1.5 s until the new page (a big change) concealed it, so it is the first stable frame.
+            Assert.StartsWith($"{LiveModeLoop.SummaryStart} 2 s, 4 cycles, 2 frames shown (last 2 words), first frame after 0 ms (the start waited 0 ms), first stable frame after 0 ms, 0 results dropped, 0 empty results, OCR 2 times", line, StringComparison.Ordinal);
+            Assert.Contains("; cycles: 2 changed, 2 unchanged, 0 settled, 0 moving; 1 big changes, 0 small changes; ", line, StringComparison.Ordinal);
             Assert.Contains("; 0 failed captures; 0% of 8 tiles moving at the end (region 200x100); ", line, StringComparison.Ordinal);
             Assert.EndsWith($"; {LiveModeLoop.StoppedByUser}.", line, StringComparison.Ordinal);
         });

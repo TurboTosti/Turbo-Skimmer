@@ -79,8 +79,9 @@ public sealed class LiveModeLoopChangeTests
 
             rig.Clock.AdvanceMs(500);
 
-            // Cycle 1: the first result shows at once (T17), but the video changed during OCR, so the look after the
-            // show conceals it. Cycle 2: the video tiles are animated.
+            // Cycle 1: the first result shows at once (T17). The video changed during OCR (6 of 60 tiles, a small
+            // change), so the look after the show shows it again without the video word (T20; before T20 the look
+            // concealed it). Cycle 2: the video tiles become animated at the check capture.
             Assert.Equal(2, rig.Ocr.Calls);
             Assert.True(rig.Surface.ShowsPixels);
             Assert.Equal([QuietWord], RenderedWords(rig));
@@ -92,8 +93,8 @@ public sealed class LiveModeLoopChangeTests
             }
 
             Assert.Equal(2, rig.Ocr.Calls);
-            Assert.Equal(2, rig.Surface.Shown.Count);
-            Assert.Equal(1, rig.Surface.ConcealCount);
+            Assert.Equal(3, rig.Surface.Shown.Count);
+            Assert.Equal(0, rig.Surface.ConcealCount);
         });
     }
 
@@ -113,11 +114,12 @@ public sealed class LiveModeLoopChangeTests
 
             rig.Clock.AdvanceMs(500);
 
-            // The first show and its conceal are from cycle 1 (see PlayingVideo_...). The paused video adds no conceal.
+            // The first 3 shows are from cycles 1 and 2 (see PlayingVideo_...). The paused video adds one show and no
+            // conceal.
             Assert.Equal(3, rig.Ocr.Calls);
-            Assert.Equal(3, rig.Surface.Shown.Count);
+            Assert.Equal(4, rig.Surface.Shown.Count);
             Assert.Equal([QuietWord, VideoWord], RenderedWords(rig));
-            Assert.Equal(1, rig.Surface.ConcealCount);
+            Assert.Equal(0, rig.Surface.ConcealCount);
             Assert.True(rig.Surface.ShowsPixels);
 
             rig.Clock.AdvanceMs(500);
@@ -127,7 +129,7 @@ public sealed class LiveModeLoopChangeTests
     }
 
     [Fact]
-    public void TextChangeBesideAPlayingVideo_HidesTheOverlayAtOnceAndShowsTheNewText()
+    public void TextChangeBesideAPlayingVideo_KeepsTheOverlayAndShowsTheNewText()
     {
         StaRunner.Run(() =>
         {
@@ -140,14 +142,17 @@ public sealed class LiveModeLoopChangeTests
             video.TextState = 1;
             rig.Clock.AdvanceMs(500);
 
-            Assert.Equal(["capture", "conceal", "ocr"], rig.Journal);
-            Assert.False(rig.Surface.ShowsPixels);
+            // T20: one changed tile is a small change. No shown word is on it, so the overlay stays as it is while OCR
+            // runs (before T20 it was concealed).
+            Assert.Equal(["capture", "ocr"], rig.Journal);
+            Assert.True(rig.Surface.ShowsPixels);
 
             rig.CompleteOcr();
 
-            Assert.Equal(["capture", "conceal", "ocr", "capture", "render", "show"], rig.Journal);
+            Assert.Equal(["capture", "ocr", "capture", "render", "show"], rig.Journal);
             Assert.True(rig.Surface.ShowsPixels);
             Assert.Equal(dropped, rig.Loop.DroppedCount);
+            Assert.Equal(0, rig.Surface.ConcealCount);
         });
     }
 

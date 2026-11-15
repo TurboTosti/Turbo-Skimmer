@@ -250,18 +250,33 @@ public sealed class OverlayControllerLiveSwitchTests(ITestOutputHelper output)
             // A 1 px line on a row that the tile signature samples (every 4th row and column).
             var underline = new PixelRect(12, 32, 9, 1);
             rig.Screen.Pixels = _ => TestFrames.WithBlock(page, underline, captures++ == 0 ? 1 : 0);
+            // A word on the tile of the underline (tile 0 of 8), and a word on another tile.
+            var menuWord = new OcrWordBox("File", new PixelRect(10, 20, 30, 14));
+            var otherWord = new OcrWordBox("Edit", new PixelRect(130, 70, 30, 14));
+            rig.Renderer.CountsPageWords = true;
+            rig.Ocr.Page = _ => new OcrPage(200, 100, [new OcrLineBox([menuWord]), new OcrLineBox([otherWord])]);
 
             rig.Controller.Toggle();
 
-            Assert.Single(rig.Surface.Shown);
-            Assert.Equal(["capture", "ocr", "render", "show", "capture", "conceal"], rig.Journal);
+            // T20: the key release changes 1 of 8 tiles, a small change. The look after the show shows the first frame
+            // again without the word on that tile; the overlay is never concealed.
+            Assert.Equal(["capture", "ocr", "render", "show", "capture", "render", "show"], rig.Journal);
+            Assert.Equal([otherWord], RenderedWords(rig));
+            Assert.True(rig.Surface.ShowsPixels);
 
             rig.Clock.AdvanceMs(500);
 
-            Assert.Equal(2, rig.Surface.Shown.Count);
+            // The next cycle reads the changed tile again.
+            Assert.Equal(3, rig.Surface.Shown.Count);
+            Assert.Equal([menuWord, otherWord], RenderedWords(rig));
             Assert.True(rig.Surface.ShowsPixels);
+            Assert.Equal(0, rig.Surface.ConcealCount);
         });
     }
+
+    /// <summary>The words of the last render.</summary>
+    private static OcrWordBox[] RenderedWords(ControllerRig rig) =>
+        rig.Renderer.Pages[^1].Lines.SelectMany(line => line.Words).ToArray();
 
     [Fact]
     public void StartPath_MouseOnAnotherMonitorThanTheActiveWindow_LiveModeReadsTheMonitorUnderTheMouseLikeTheStillOverlay()

@@ -111,9 +111,13 @@ on until you turn it off, also when you restart Turbo Skimmer.
 - Turbo Skimmer then reads the screen again two times per second. When the page moves (for example when you
   scroll), the bold text disappears at once. When the page stops, the bold text comes back on the new text:
   in about a second after a short scroll, and in about 2 seconds after a long scroll.
+- When only a small part of the page changes (for example a countdown, a new word in a text box or a small
+  animation), the rest of the bold text stays on the screen. Only the words in the changed part lose their
+  bold text at once, and they get it back with the new text in about a second.
 - Parts of the screen that keep changing get no bold text, for example a video, an animation, a log that
-  scrolls by itself, or a clock with seconds. The rest of the page keeps its bold text. On such a page, the
-  first bold text can disappear for a moment and come back without these parts.
+  scrolls by itself, or a clock with seconds. The rest of the page keeps its bold text. When such a part is
+  large (more than a quarter of the screen area), the first bold text can disappear for a moment and come back
+  without that part.
 - Clicks, typing and window switches work as usual and do not close the bold text.
 - To turn live mode off, press **Ctrl+Alt+Shift+B** again, or click **Live mode** in the tray menu again. The
   bold text closes, and **Ctrl+Alt+B** shows one still picture again, as described above.
@@ -223,11 +227,12 @@ Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an 
 - **Small or blurry text.** Very small, blurry or decorative text can be missed or read wrong.
 - **One monitor at a time.** The hotkey reads only the monitor under the mouse pointer (or only the active
   window).
-- **Live mode and areas that change now and then.** When a part of the page changes now and then (for
-  example new lines in a log every few seconds), the bold text disappears for a moment and comes back with
-  the new text. A large area (more than a quarter of the capture area) that changes about once per second,
-  for example a large slide show, does this at each change. Areas that change faster (a video) and small
-  areas that change each second (a clock) get no bold text, and the rest of the page keeps its bold text.
+- **Live mode and areas that change now and then.** When a small part of the page changes now and then (for
+  example new lines in a small log every few seconds), only the words in that part lose their bold text for a
+  moment, and they come back with the new text. When a large area (more than a quarter of the capture area)
+  changes, for example a large slide show, all the bold text disappears for a moment at each change. Areas
+  that change faster (a video) and small areas that change each second (a clock) get no bold text, and the
+  rest of the page keeps its bold text.
 - **Live mode and small changes.** If a small area changes back and forth quickly (a tooltip shown twice, a
   Play/Pause button), live mode can show old words there until the next change. To read the screen again,
   press Ctrl+Alt+Shift+B two times (stop and start live mode).
@@ -301,7 +306,8 @@ If the page has still text and live mode still shows no bold text, or the bold t
    report.
 
 Each time live mode stops, it writes one such line. The line tells how often live mode read the screen, how
-often the screen changed, and how often live mode showed the bold text. The line has only numbers and times.
+often the screen changed, how often live mode showed the bold text, and how long the first bold text took to
+appear ("first frame") and to stay on the screen ("first stable frame"). The line has only numbers and times.
 It never contains text from your screen.
 
 ### Other messages

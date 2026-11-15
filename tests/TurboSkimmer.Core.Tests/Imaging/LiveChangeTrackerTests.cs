@@ -393,6 +393,152 @@ public sealed class LiveChangeTrackerTests
     }
 
     [Fact]
+    public void Observe_FirstFrame_EveryTileIsChangedAndItIsNotASmallChange()
+    {
+        var looks = new Looks();
+
+        looks.Next(Frame());
+
+        Assert.Equal(32, looks.Tracker.ChangedTiles.Count);
+        Assert.False(looks.Tracker.LastWasSmallChange);
+        Assert.False(looks.Tracker.LastWasBigChange);
+    }
+
+    [Fact]
+    public void Observe_AChangeInOneTile_IsASmallChangeWithThatTile()
+    {
+        var looks = new Looks();
+        looks.Next(Frame());
+
+        Assert.Equal(LiveChange.Changed, looks.Next(Frame(([20], 1))));
+
+        Assert.True(looks.Tracker.LastWasSmallChange);
+        Assert.False(looks.Tracker.LastWasBigChange);
+        Assert.Equal([new PixelRect(256, 128, 64, 64)], looks.Tracker.ChangedTiles);
+    }
+
+    [Fact]
+    public void Observe_BigChange_IsNotASmallChange()
+    {
+        var looks = new Looks();
+        looks.Next(Frame());
+
+        Assert.Equal(LiveChange.Changed, looks.Next(Frame((BigArea, 1))));
+
+        Assert.True(looks.Tracker.LastWasBigChange);
+        Assert.False(looks.Tracker.LastWasSmallChange);
+        Assert.Equal(BigArea.Length, looks.Tracker.ChangedTiles.Count);
+    }
+
+    [Fact]
+    public void Observe_UnchangedMovingOrBlinking_HasNoChangedTiles()
+    {
+        // The last look of AnimatedAndBlinking: animated tiles change, blinking tiles show a known state.
+        Looks looks = AnimatedAndBlinking();
+        Assert.Empty(looks.Tracker.ChangedTiles);
+        Assert.False(looks.Tracker.LastWasSmallChange);
+
+        looks.Next(Frame((Animated, 5), (Blinking, 1)));
+        Assert.Empty(looks.Tracker.ChangedTiles);
+        Assert.False(looks.Tracker.LastWasSmallChange);
+
+        // A tile that starts to move is in MovingTiles, not in ChangedTiles.
+        var video = new Looks();
+        LiveChange[] results = video.Run(Frame(), Frame(([5], 1)), Frame(([5], 2)), Frame(([5], 3)));
+        Assert.Equal(LiveChange.Moving, results[^1]);
+        Assert.Empty(video.Tracker.ChangedTiles);
+        Assert.False(video.Tracker.LastWasSmallChange);
+        Assert.Equal([new PixelRect(320, 0, 64, 64)], video.Tracker.MovingTiles);
+    }
+
+    [Fact]
+    public void Observe_ChangeInAQuietTileWhileAnotherTileMoves_IsASmallChangeWithOnlyTheQuietTile()
+    {
+        var looks = new Looks();
+        looks.Run(Frame(), Frame(([5], 1)), Frame(([5], 2)), Frame(([5], 3)));
+
+        Assert.Equal(LiveChange.Changed, looks.Next(Frame(([5], 4), ([20], 1))));
+
+        Assert.True(looks.Tracker.LastWasSmallChange);
+        Assert.Equal([new PixelRect(256, 128, 64, 64)], looks.Tracker.ChangedTiles);
+    }
+
+    [Fact]
+    public void Reset_ForgetsTheChangedTiles()
+    {
+        var looks = new Looks();
+        looks.Run(Frame(), Frame(([20], 1)));
+
+        looks.Tracker.Reset();
+
+        Assert.Empty(looks.Tracker.ChangedTiles);
+        Assert.False(looks.Tracker.LastWasSmallChange);
+    }
+
+    [Fact]
+    public void WithoutOldWords_LeavesOutTheWordsOnChangedAndAnimatedTilesAndKeepsTheRest()
+    {
+        var looks = new Looks();
+        // Tile 5 (x 320..383, y 0..63) is animated. Then tile 20 (x 256..319, y 128..191) changes.
+        looks.Run(Frame(), Frame(([5], 1)), Frame(([5], 2)), Frame(([5], 3)), Frame(([5], 4), ([20], 1)));
+        Assert.True(looks.Tracker.LastWasSmallChange);
+        var quiet = new OcrLineBox([Word(10, 100), Word(60, 100)]);
+        var page = new OcrPage(512, 256, [
+            new OcrLineBox([Word(10, 10), Word(330, 10)]),
+            quiet,
+            new OcrLineBox([Word(230, 140), Word(400, 140)]),
+            new OcrLineBox([Word(270, 150)]),
+        ]);
+
+        OcrPage result = looks.Tracker.WithoutOldWords(page);
+
+        // The word at x 230..269 crosses into tile 20; the word at x 270 is inside it; x 330 is on the moving tile.
+        Assert.Equal(3, result.Lines.Count);
+        Assert.Equal([Word(10, 10)], result.Lines[0].Words);
+        Assert.Same(quiet, result.Lines[1]);
+        Assert.Equal([Word(400, 140)], result.Lines[2].Words);
+        Assert.Equal((512, 256), (result.Width, result.Height));
+
+        // WithoutMovingWords keeps the words on the changed tile: only the word on the moving tile goes.
+        Assert.Equal(page.WordCount - 1, looks.Tracker.WithoutMovingWords(page).WordCount);
+    }
+
+    [Fact]
+    public void WithoutOldWords_NoWordOnAnOldTile_ReturnsThePage()
+    {
+        var looks = new Looks();
+        var page = new OcrPage(512, 256, [new OcrLineBox([Word(10, 10)]), new OcrLineBox([Word(10, 200)])]);
+        Assert.Same(page, looks.Tracker.WithoutOldWords(page));
+
+        looks.Next(Frame());
+        looks.Next(Frame(([20], 1)));
+        Assert.Same(page, looks.Tracker.WithoutOldWords(page));
+
+        looks.Next(Frame(([20], 1)));
+        Assert.Same(page, looks.Tracker.WithoutOldWords(page));
+    }
+
+    [Fact]
+    public void WithoutOldWords_AfterTheFirstFrame_LeavesNoWord()
+    {
+        var looks = new Looks();
+        looks.Next(Frame());
+        var page = new OcrPage(512, 256, [new OcrLineBox([Word(10, 10)]), new OcrLineBox([Word(400, 200)])]);
+
+        Assert.Empty(looks.Tracker.WithoutOldWords(page).Lines);
+    }
+
+    [Fact]
+    public void WithoutOldWords_WordOutsideTheFrame_Stays()
+    {
+        var looks = new Looks();
+        looks.Next(Frame());
+        var page = new OcrPage(512, 256, [new OcrLineBox([new OcrWordBox("word", new PixelRect(600, 300, 40, 12))])]);
+
+        Assert.Same(page, looks.Tracker.WithoutOldWords(page));
+    }
+
+    [Fact]
     public void Observe_Null_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => new LiveChangeTracker().Observe(null!, TimeSpan.Zero));

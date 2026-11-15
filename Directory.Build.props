@@ -20,7 +20,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>Turbo Skimmer</Product>
     <!-- Keep the informational version equal to Version (no "+commit" suffix), so the build does not depend on .git. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

@@ -39,7 +39,7 @@ Turbo Skimmer uses no network and never saves a screenshot.
 
 ## Install and start
 
-1. Download the zip file `TurboSkimmer-0.2.0-win-x64.zip` (version 0.2.0).
+1. Download the zip file `TurboSkimmer-0.2.1-win-x64.zip` (version 0.2.1).
 2. Right-click the zip file and click **Extract All**. Choose a folder that you keep, for example a new
    folder `Turbo Skimmer` in your Documents folder.
 3. Open that folder and double-click `TurboSkimmer.exe`.
@@ -358,7 +358,7 @@ The script runs the tests, publishes one self-contained `TurboSkimmer.exe`, runs
 `--self-test`, and makes `release-artifacts\TurboSkimmer-<version>-win-x64.zip` (`TurboSkimmer.exe` and this
 README). It also writes the self-test report `release-artifacts\TurboSkimmer-<version>-self-test.txt`. The
 first run needs the internet, to download the Windows runtime packages. The version is in
-`Directory.Build.props` (now 0.2.0, so the zip is `TurboSkimmer-0.2.0-win-x64.zip`).
+`Directory.Build.props` (now 0.2.1, so the zip is `TurboSkimmer-0.2.1-win-x64.zip`).
 
 Run from source: `dotnet run --project src/TurboSkimmer.App`.
 

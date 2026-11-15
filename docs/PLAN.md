@@ -322,3 +322,17 @@ text do not agree, do what the note says.
   - Run `--self-test` with the fade off (the default). The `package.ps1` self-test report is sufficient.
   - If a T15 test fails, report it and do not fix it. The manager plans a repair task.
   - No first-overlay measurement with the fade on is necessary: the fade changes only one brush colour per word.
+- **T18: version text (T17 review).** Change `README.md` lines that name 0.2.0 (the download step and the
+  version line near the end) to 0.2.1. Do not change the T16 section of `docs/MANUAL-TESTS.md`: it describes
+  the 0.2.0 release. T18 releases 0.2.1 without T19 and T20; T21 releases them as 0.2.2.
+- **T19, T20, T21: follow-ups after T17 (T17 review, 2026-11-15).**
+  - T19: two small fixes (the tray tooltip, and the settings window that saves an old live mode value).
+  - T20: on a busy page, the first live frame shows after one OCR call, but the next small change conceals it.
+    The user sees a flash, and the stable overlay comes after about 3 s. Tests show it:
+    `LiveModeLoopChangeTests` (show, conceal, show) and
+    `LiveModeLoopStartTests.FirstCycle_OnAPageWithABigAreaThatChangesInEachCapture`. A small change makes only
+    the words on the changed tiles old. So T20 conceals only those words. A big change (the 25% rule) still
+    conceals the full overlay.
+  - The "first frame after N ms" value in the summary line counts the flash. T20 adds the time to the first
+    frame that stays.
+  - T21: version 0.2.2 after T18, T19 and T20.

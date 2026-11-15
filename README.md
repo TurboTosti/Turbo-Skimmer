@@ -300,7 +300,7 @@ a little longer. The tray icon tooltip shows the time of the last overlay.
 Live mode leaves out the parts of the screen that keep changing (see [Live mode](#live-mode-ctrlaltshiftb)).
 If the page has still text and live mode still shows no bold text, or the bold text does not stay:
 
-1. Start live mode on that page. Wait about 10 seconds, then press **Esc** to stop live mode.
+1. Start live mode on that page. Wait about 10 seconds, then press **Esc** to close the bold text.
 2. Press Win+R, type `notepad %AppData%\TurboSkimmer\errors.log` and press Enter.
 3. Find the last line that has `Live mode summary:` after the date and time. Copy this line and send it with
    your problem report.

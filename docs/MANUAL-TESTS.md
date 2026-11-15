@@ -127,11 +127,7 @@ In each T14 item: if the bold text does not show or does not stay, stop live mod
 - T14: Scroll. With live mode on the article, turn the mouse wheel one step. The bold text disappears at once, and comes back on the new text in about a second. Then scroll without a stop for about 2 seconds. The bold text stays away while the page moves. Stop: the bold text comes back within about 2 seconds and covers the text exactly. No bold text stays at the old place.
 - T14: Summary line. Start live mode, wait 10 seconds, and press Esc. Open `errors.log` as above. The last line has `Live mode summary:` after the date and time, and ends with `the user stopped it.`. It has only numbers and times, and no word from your screen. Start and stop live mode one more time: exactly one more summary line is in the file.
 
-## Final review (manager)
-- Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
-- Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).
-
-## T15: Fade the rest of each word
+## T15 Fade the rest of each word
 
 - T15: Open Settings. Turn on **Fade the rest of each word**. The preview fades only the letters after each bold start.
 - T15: Set **Fade strength** to 10%, then 80%. The preview shows a slight fade, then a strong fade.
@@ -210,3 +206,7 @@ Use `release-artifacts\TurboSkimmer-0.2.2-win-x64.zip`. Start with the older ver
 - T21: Busy page. Open the Agent Manager dashboard on a project page with a running log, a countdown ("resets in …") and pulsing dots. Turn live mode on with Ctrl+Alt+Shift+B. The bold text appears in less than 1 second and stays: it does not disappear and come back. The countdown and the dots lose their bold text, and the rest of the page keeps it. Wait 30 seconds: the bold text stays. When new log lines come, the words of the log can lose their bold text for about a second. Only if the log covers more than a quarter of the screen can all the bold text disappear for a moment.
 - T21: Summary line. Press Esc. Open `%AppData%\TurboSkimmer\errors.log` (Win+R, `notepad %AppData%\TurboSkimmer\errors.log`). The last line has `Live mode summary:` after the date and time, and ends with `the user stopped it.`. The time after `first frame after` is under 1000 ms, and `first stable frame after` has the same time. The number before `small changes` is more than 0. The line has only numbers and times. If one of these is not true, copy the line into your report.
 - T21: Switch off. Press Ctrl+Alt+Shift+B. The check mark goes away, and the tooltip shows the hotkey again. Press Ctrl+Alt+B: one still bold picture shows. A click or a scroll closes it, as in the older version.
+
+## Final review (manager)
+- Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
+- Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).

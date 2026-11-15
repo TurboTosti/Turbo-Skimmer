@@ -24,6 +24,7 @@ public sealed class AppSettingsTests
         Assert.False(settings.FadeRestEnabled);
         Assert.Equal(0.4, settings.FadeRestStrength);
         Assert.Equal(500, settings.LiveIntervalMs);
+        Assert.False(settings.LiveMode);
     }
 
     [Fact]

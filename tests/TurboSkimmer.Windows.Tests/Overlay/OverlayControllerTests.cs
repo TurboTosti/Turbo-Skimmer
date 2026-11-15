@@ -295,7 +295,7 @@ public sealed class OverlayControllerTests
     }
 
     [Fact]
-    public void ToggleLive_Idle_StartsLiveModeWithAnEscapeOnlyWatch()
+    public void StartLive_Idle_StartsLiveModeWithAnEscapeOnlyWatch()
     {
         StaRunner.Run(() =>
         {
@@ -303,7 +303,7 @@ public sealed class OverlayControllerTests
             var shown = new List<OverlayTimings>();
             rig.Controller.OverlayShown += (_, timings) => shown.Add(timings);
 
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
             Assert.Equal(OverlayState.Live, rig.Controller.State);
             Assert.True(rig.Controller.Live.IsRunning);
@@ -317,16 +317,21 @@ public sealed class OverlayControllerTests
     }
 
     [Fact]
-    public void ToggleLive_Live_StopsLiveModeAtOnce()
+    public void StartLive_Live_KeepsTheRunningSession()
     {
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
+            int cycles = rig.Controller.Live.CycleCount;
+            Task session = rig.Controller.Live.LoopTask;
 
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
-            AssertLiveStopped(rig);
+            Assert.Equal(OverlayState.Live, rig.Controller.State);
+            Assert.Same(session, rig.Controller.Live.LoopTask);
+            Assert.Equal(cycles, rig.Controller.Live.CycleCount);
+            Assert.Empty(rig.Log.Entries);
         });
     }
 
@@ -336,7 +341,7 @@ public sealed class OverlayControllerTests
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
             int located = rig.Screen.Located.Count;
 
             rig.Controller.Toggle();
@@ -353,7 +358,7 @@ public sealed class OverlayControllerTests
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
             rig.Watcher.Raise(DismissReason.Escape);
 
@@ -367,7 +372,7 @@ public sealed class OverlayControllerTests
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
             rig.Controller.Reset();
 
@@ -381,7 +386,7 @@ public sealed class OverlayControllerTests
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
             rig.Controller.Dispose();
 
@@ -390,7 +395,7 @@ public sealed class OverlayControllerTests
     }
 
     [Fact]
-    public void ToggleLive_Showing_ClosesTheStaticOverlayFirst()
+    public void StartLive_Showing_ClosesTheStaticOverlayFirst()
     {
         StaRunner.Run(() =>
         {
@@ -399,7 +404,7 @@ public sealed class OverlayControllerTests
             Assert.Equal(OverlayState.Showing, rig.Controller.State);
             rig.Journal.Clear();
 
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
             Assert.Equal(OverlayState.Live, rig.Controller.State);
             Assert.Equal("hide", rig.Journal[0]);
@@ -409,7 +414,7 @@ public sealed class OverlayControllerTests
     }
 
     [Fact]
-    public void ToggleLive_Busy_CancelsTheRunAndOnlyLiveModeShows()
+    public void StartLive_Busy_CancelsTheRunAndOnlyLiveModeShows()
     {
         StaRunner.Run(() =>
         {
@@ -422,7 +427,7 @@ public sealed class OverlayControllerTests
             // continuation of the same task asynchronously.)
             rig.Ocr.Pending = null;
 
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
             Assert.True(staticRun.IsCancellationRequested);
             Assert.Equal(OverlayState.Live, rig.Controller.State);
@@ -446,7 +451,7 @@ public sealed class OverlayControllerTests
             var error = OcrUnavailableException.MissingLanguage("de-DE", "German (Germany)");
             rig.Ocr.Error = error;
 
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
 
             Assert.Equal(OverlayState.Idle, rig.Controller.State);
             Assert.False(rig.Controller.Live.IsRunning);
@@ -469,7 +474,7 @@ public sealed class OverlayControllerTests
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
             rig.Renderer.Error = new InvalidOperationException("The font is missing.");
             rig.Screen.Pixels = rect => TestFrames.Page(rect.Width, rect.Height, seed: 2);
 
@@ -489,7 +494,7 @@ public sealed class OverlayControllerTests
             var rig = new ControllerRig();
             int shown = 0;
             rig.Controller.OverlayShown += (_, _) => shown++;
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
             OverlayTimings? first = rig.Controller.LastTimings;
             rig.Screen.Pixels = rect => TestFrames.Page(rect.Width, rect.Height, seed: 3);
 
@@ -506,7 +511,7 @@ public sealed class OverlayControllerTests
         StaRunner.Run(() =>
         {
             var rig = new ControllerRig();
-            rig.Controller.ToggleLive();
+            rig.Controller.StartLive();
             rig.Screen.Error = new Win32Exception(5, "Access is denied.");
 
             for (int cycle = 0; cycle < LiveModeLoop.FailedCyclesBeforeNotice + 5; cycle++)

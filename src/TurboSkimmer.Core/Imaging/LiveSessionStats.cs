@@ -49,6 +49,13 @@ public sealed class LiveSessionStats
     /// <summary>The captures that Windows refused.</summary>
     public int FailedCaptures { get; private set; }
 
+    /// <summary>The time from the start of the session to its first frame in milliseconds, or null before it (T17).</summary>
+    public double? FirstFrameMs { get; private set; }
+
+    /// <summary>The time from the start of the session to its first capture in milliseconds: the wait for the last
+    /// OCR call of the session before, and a start delay (T17).</summary>
+    public double StartWaitMs { get; private set; }
+
     /// <summary>Counts a cycle that started.</summary>
     public void CountCycle() => Cycles++;
 
@@ -91,19 +98,25 @@ public sealed class LiveSessionStats
     public void CountEmpty() => Empty++;
 
     /// <summary>Counts a frame that showed with <paramref name="words"/> words.</summary>
-    public void CountShown(int words)
+    /// <param name="words">The number of redrawn words.</param>
+    /// <param name="sinceStartMs">The time from the start of the session. The first frame keeps it.</param>
+    public void CountShown(int words, double sinceStartMs)
     {
         FramesShown++;
         LastWords = words;
+        FirstFrameMs ??= Math.Max(0, sinceStartMs);
     }
 
     /// <summary>Counts a refused capture.</summary>
     public void CountFailedCapture() => FailedCaptures++;
 
+    /// <summary>Keeps the time from the start of the session to its first capture.</summary>
+    public void CountStartWait(double milliseconds) => StartWaitMs = Math.Max(0, milliseconds);
+
     /// <summary>The summary line, for example: "Live mode summary: 42 s, 84 cycles, 3 frames shown (last 412 words),
-    /// 2 results dropped, 0 empty results, OCR 6 times (average 540 ms); cycles: 4 changed, 77 unchanged, 1 settled,
-    /// 2 moving; 3 big changes; 0 failed captures; 12% of 920 tiles moving at the end (region 2560x1440); the user
-    /// stopped it."</summary>
+    /// first frame after 612 ms (the start waited 0 ms), 2 results dropped, 0 empty results, OCR 6 times (average
+    /// 540 ms); cycles: 4 changed, 77 unchanged, 1 settled, 2 moving; 3 big changes; 0 failed captures; 12% of 920
+    /// tiles moving at the end (region 2560x1440); the user stopped it."</summary>
     /// <param name="duration">The time from the start to the stop of the session.</param>
     /// <param name="region">The captured region in the last cycle, in physical pixels.</param>
     /// <param name="tiles">The number of tiles of the last frame.</param>
@@ -116,9 +129,12 @@ public sealed class LiveSessionStats
         string ocr = OcrRuns > 0
             ? string.Create(CultureInfo.InvariantCulture, $"OCR {OcrRuns} times (average {Round(_ocrMs / OcrRuns):F0} ms)")
             : "OCR 0 times";
+        string first = FirstFrameMs is { } firstMs
+            ? string.Create(CultureInfo.InvariantCulture, $"first frame after {Round(firstMs):F0} ms")
+            : "no frame shown";
         return string.Create(CultureInfo.InvariantCulture,
             $"Live mode summary: {Round(Math.Max(0, duration.TotalSeconds)):F0} s, {Cycles} cycles, {FramesShown} frames shown (last {LastWords} words), " +
-            $"{Dropped} results dropped, {Empty} empty results, {ocr}; " +
+            $"{first} (the start waited {Round(StartWaitMs):F0} ms), {Dropped} results dropped, {Empty} empty results, {ocr}; " +
             $"cycles: {Changed} changed, {Unchanged} unchanged, {Settled} settled, {Moving} moving; {BigChanges} big changes; " +
             $"{FailedCaptures} failed captures; {movingPercent}% of {tiles} tiles moving at the end (region {region.Width}x{region.Height}); {end}.");
     }

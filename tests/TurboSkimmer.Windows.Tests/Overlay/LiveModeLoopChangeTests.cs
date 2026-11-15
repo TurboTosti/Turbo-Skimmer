@@ -79,7 +79,8 @@ public sealed class LiveModeLoopChangeTests
 
             rig.Clock.AdvanceMs(500);
 
-            // Cycle 1: the video changes during OCR, so the result is dropped. Cycle 2: the video tiles are animated.
+            // Cycle 1: the first result shows at once (T17), but the video changed during OCR, so the look after the
+            // show conceals it. Cycle 2: the video tiles are animated.
             Assert.Equal(2, rig.Ocr.Calls);
             Assert.True(rig.Surface.ShowsPixels);
             Assert.Equal([QuietWord], RenderedWords(rig));
@@ -91,8 +92,8 @@ public sealed class LiveModeLoopChangeTests
             }
 
             Assert.Equal(2, rig.Ocr.Calls);
-            Assert.Single(rig.Surface.Shown);
-            Assert.Equal(0, rig.Surface.ConcealCount);
+            Assert.Equal(2, rig.Surface.Shown.Count);
+            Assert.Equal(1, rig.Surface.ConcealCount);
         });
     }
 
@@ -112,10 +113,11 @@ public sealed class LiveModeLoopChangeTests
 
             rig.Clock.AdvanceMs(500);
 
+            // The first show and its conceal are from cycle 1 (see PlayingVideo_...). The paused video adds no conceal.
             Assert.Equal(3, rig.Ocr.Calls);
-            Assert.Equal(2, rig.Surface.Shown.Count);
+            Assert.Equal(3, rig.Surface.Shown.Count);
             Assert.Equal([QuietWord, VideoWord], RenderedWords(rig));
-            Assert.Equal(0, rig.Surface.ConcealCount);
+            Assert.Equal(1, rig.Surface.ConcealCount);
             Assert.True(rig.Surface.ShowsPixels);
 
             rig.Clock.AdvanceMs(500);

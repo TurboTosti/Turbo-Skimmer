@@ -59,19 +59,25 @@ internal sealed record OverlayTimings(double CaptureMs, double OcrMs, double Lay
 }
 
 /// <summary>
-/// The overlay state machine (R1, R8, R9, R16): Idle, Busy and Showing. The hotkey calls <see cref="Toggle"/>.
+/// The overlay state machine (R1, R8, R9, R16, R28): Idle, Busy, Showing and Live. The overlay hotkey calls
+/// <see cref="Toggle"/>.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><description>Idle + <see cref="Toggle"/>: a run starts. <see cref="CaptureRegion.Choose"/> (scope from the
-/// settings), capture, OCR, layout and render, then the overlay shows.</description></item>
+/// <item><description>Idle + <see cref="Toggle"/>, live mode switch off (<see cref="AppSettings.LiveMode"/>): a run
+/// starts. <see cref="CaptureRegion.Choose"/> (scope from the settings), capture, OCR, layout and render, then the
+/// still overlay shows.</description></item>
+/// <item><description>Idle + <see cref="Toggle"/>, live mode switch on: a live session starts, as with
+/// <see cref="StartLive"/>.</description></item>
 /// <item><description>Busy + <see cref="Toggle"/> or a close trigger: the run is cancelled (the content
 /// changed). Nothing shows.</description></item>
 /// <item><description>Showing + <see cref="Toggle"/> or a close trigger: the overlay closes at once.</description></item>
-/// <item><description><see cref="ToggleLive"/>: live mode starts (<see cref="LiveModeLoop"/>), after the static
-/// overlay closed or its run was cancelled. Live mode and the static overlay never run at the same time.</description></item>
-/// <item><description>Live + <see cref="ToggleLive"/>, <see cref="Toggle"/>, Esc or <see cref="Reset"/> (Disable,
-/// Exit): live mode stops at once. Clicks, scrolls, typing and window switches do not stop it.</description></item>
+/// <item><description><see cref="StartLive"/>: a live session starts (<see cref="LiveModeLoop"/>), after the still
+/// overlay closed or its run was cancelled. Live mode and the still overlay never run at the same time. The app
+/// calls it when the user turns the live mode switch on.</description></item>
+/// <item><description>Live + <see cref="Toggle"/>, Esc or <see cref="Reset"/> (switch off, Disable, Exit): the live
+/// session stops at once. Clicks, scrolls, typing and window switches do not stop it. The controller never changes
+/// the switch: the next <see cref="Toggle"/> with the switch on starts a live session again.</description></item>
 /// </list>
 /// <para>The <see cref="IDismissWatcher"/> watches while the state is Busy or Showing, and stops at once when the
 /// state goes back to Idle. In live mode it watches only Esc.</para>
@@ -159,7 +165,8 @@ internal sealed class OverlayController : IDisposable
     /// <summary>The live-mode loop. Tests read its counters and wait for its task.</summary>
     internal LiveModeLoop Live => _live;
 
-    /// <summary>The overlay hotkey: shows the overlay, closes it, cancels a running capture, or stops live mode.</summary>
+    /// <summary>The overlay hotkey: shows the still overlay (or starts a live session when the live mode switch is
+    /// on), closes it, cancels a running capture, or stops the live session.</summary>
     public void Toggle()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -175,19 +182,28 @@ internal sealed class OverlayController : IDisposable
                 StopLive();
                 break;
             default:
-                LastRun = RunAsync();
+                if (_settings().LiveMode)
+                {
+                    StartLive();
+                }
+                else
+                {
+                    LastRun = RunAsync();
+                }
+
                 break;
         }
     }
 
-    /// <summary>The live-mode hotkey and the tray item: starts live mode, or stops it when it runs. A static
-    /// overlay closes first, and a running capture is cancelled.</summary>
-    public void ToggleLive()
+    /// <summary>Starts a live session. A still overlay closes first, and a running capture is cancelled. It does
+    /// nothing while a live session runs.</summary>
+    /// <param name="firstCaptureDelay">The shortest time to the first capture (see <see cref="LiveModeLoop.Start"/>).
+    /// The tray item uses it, so its menu is off the screen at the first capture.</param>
+    public void StartLive(TimeSpan firstCaptureDelay = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (State == OverlayState.Live)
         {
-            StopLive();
             return;
         }
 
@@ -195,11 +211,11 @@ internal sealed class OverlayController : IDisposable
         // The state and the watcher first: the first cycle can fail at once, and its handler goes back to Idle.
         _watcher.StartEscapeOnly();
         SetState(OverlayState.Live);
-        _live.Start();
+        _live.Start(firstCaptureDelay);
     }
 
     /// <summary>Closes the overlay, cancels the running capture or stops live mode, and goes to Idle. The app calls
-    /// it when the user disables Turbo Skimmer.</summary>
+    /// it when the user disables Turbo Skimmer or turns the live mode switch off.</summary>
     public void Reset()
     {
         switch (State)

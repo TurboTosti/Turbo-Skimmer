@@ -27,7 +27,8 @@ public sealed class LiveModeLoopTests
             rig.Loop.Start();
 
             Assert.True(rig.Loop.IsRunning);
-            Assert.Equal(["capture", "ocr", "capture", "render", "show"], rig.Journal);
+            // T17: the first result shows after one capture and one OCR call. The look after the show comes last.
+            Assert.Equal(["capture", "ocr", "render", "show", "capture"], rig.Journal);
             Assert.Equal([rig.Screen.Monitor], rig.Surface.Shown);
             Assert.Equal([Ms(500)], rig.Clock.Delays);
             OverlayTimings timings = Assert.Single(shown);
@@ -271,20 +272,24 @@ public sealed class LiveModeLoopTests
         StaRunner.Run(() =>
         {
             var rig = new LoopRig();
-            rig.Ocr.Pending = new TaskCompletionSource<OcrPage>();
             rig.Loop.Start();
-
+            // A scroll after the first result (T17: the first result has no check capture before its show).
             rig.Seed = 2;
+            rig.Ocr.Pending = new TaskCompletionSource<OcrPage>();
+            rig.Clock.AdvanceMs(500);
+
+            rig.Seed = 3;
             rig.CompleteOcr();
 
             Assert.Equal(1, rig.Loop.DroppedCount);
-            Assert.Empty(rig.Surface.Shown);
+            Assert.Single(rig.Surface.Shown);
             Assert.False(rig.Surface.ShowsPixels);
 
             rig.Clock.AdvanceMs(500);
 
-            Assert.Equal(2, rig.Ocr.Calls);
-            Assert.Single(rig.Surface.Shown);
+            Assert.Equal(3, rig.Ocr.Calls);
+            Assert.Equal(2, rig.Surface.Shown.Count);
+            Assert.True(rig.Surface.ShowsPixels);
         });
     }
 
@@ -380,7 +385,8 @@ public sealed class LiveModeLoopTests
             var rig = new LoopRig();
             rig.Surface.IsExcludedFromCapture = false;
             rig.Loop.Start();
-            Assert.Equal(["capture", "ocr", "capture", "render", "show"], rig.Journal);
+            // T17: the first result shows at once. The look after the show hides it only for its capture.
+            Assert.Equal(["capture", "ocr", "render", "show", "conceal", "capture", "reveal"], rig.Journal);
 
             rig.Journal.Clear();
             rig.Clock.AdvanceMs(500);

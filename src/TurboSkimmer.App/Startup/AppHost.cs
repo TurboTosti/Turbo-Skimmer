@@ -22,10 +22,19 @@ namespace TurboSkimmer.Startup;
 /// <para>Settings changes (the tray Enabled item, later the settings window of T8) come through
 /// <see cref="SettingsService.Changed"/>: the host registers or unregisters the hotkeys, closes the overlay when
 /// Turbo Skimmer is disabled, and updates the tray icon.</para>
+/// <para>The live mode switch (R28, T17): the live-mode hotkey and the tray Live mode item turn
+/// <see cref="AppSettings.LiveMode"/> on or off and save it. On: a live session starts at once. Off (also from the
+/// settings window): a running live session stops. The overlay hotkey reads the switch
+/// (<see cref="OverlayController.Toggle"/>).</para>
 /// <para>Use it on the UI thread.</para>
 /// </remarks>
 internal sealed class AppHost : IDisposable
 {
+    /// <summary>The wait from a click on the tray Live mode item to the first capture. The click handler runs while
+    /// the tray menu is still on the screen, and the capture runs on another thread at once: without the wait, the
+    /// first live overlay would redraw the words of the menu.</summary>
+    internal static readonly TimeSpan TrayMenuCloseDelay = TimeSpan.FromMilliseconds(150);
+
     private readonly SettingsService _settings;
     private readonly HotkeyService _hotkeys;
     private readonly OverlayController _controller;
@@ -190,7 +199,7 @@ internal sealed class AppHost : IDisposable
         AppSettings settings = _settings.Current;
         bool inUse = settings.Enabled && _hotkeys.Current is { Main.IsOk: false };
         _tray.Update(new TrayState(settings.Enabled, settings.Hotkey, inUse, _controller.LastTimings?.TotalMs,
-            _controller.State == OverlayState.Live));
+            settings.LiveMode));
     }
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
@@ -207,6 +216,12 @@ internal sealed class AppHost : IDisposable
             UpdateTray();
         }
 
+        if (previous.LiveMode && !current.LiveMode && _controller.State == OverlayState.Live)
+        {
+            // The switch went off (the hotkey, the tray item or the settings window): live mode stops.
+            _controller.Reset();
+        }
+
         if (previous.OcrLanguage != current.OcrLanguage || previous.FontFamily != current.FontFamily)
         {
             StartWarmUp(current);
@@ -215,7 +230,25 @@ internal sealed class AppHost : IDisposable
 
     private void OnMainPressed(object? sender, EventArgs e) => _controller.Toggle();
 
-    private void OnLivePressed(object? sender, EventArgs e) => _controller.ToggleLive();
+    private void OnLivePressed(object? sender, EventArgs e) => ToggleLiveSwitch(TimeSpan.Zero);
+
+    /// <summary>Turns the live mode switch on or off and saves it. On: a live session starts (after
+    /// <paramref name="firstCaptureDelay"/>). Off: <see cref="OnSettingsChanged"/> stops the live session.</summary>
+    private void ToggleLiveSwitch(TimeSpan firstCaptureDelay)
+    {
+        AppSettings current = _settings.Current;
+        bool on = !current.LiveMode;
+        bool saved = _settings.Save(current with { LiveMode = on });
+        if (on)
+        {
+            _controller.StartLive(firstCaptureDelay);
+        }
+
+        if (!saved && _settings.CanWriteFile)
+        {
+            _tray.Notify($"Live mode is {(on ? "on" : "off")} now, but Turbo Skimmer could not save this. After a restart it can be {(on ? "off" : "on")} again.", NoticeKind.Warning);
+        }
+    }
 
     private void OnOverlayShown(object? sender, OverlayTimings timings) => UpdateTray();
 
@@ -262,15 +295,15 @@ internal sealed class AppHost : IDisposable
             _tray.Notify("Turbo Skimmer could not update Start with Windows. Open Settings and save to try again.", NoticeKind.Warning);
         }
     }
-    /// <summary>The tray shows whether live mode runs (tooltip and check mark).</summary>
+    /// <summary>The tray shows the time of the last overlay.</summary>
     private void OnControllerStateChanged(object? sender, EventArgs e) => UpdateTray();
 
-    /// <summary>The tray Live mode item. When Turbo Skimmer is off, live mode does not start.</summary>
+    /// <summary>The tray Live mode item turns the switch on or off. When Turbo Skimmer is off, it does nothing.</summary>
     private void OnLiveModeRequested(object? sender, EventArgs e)
     {
         if (_settings.Current.Enabled)
         {
-            _controller.ToggleLive();
+            ToggleLiveSwitch(TrayMenuCloseDelay);
         }
     }
 

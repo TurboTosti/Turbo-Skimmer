@@ -10,8 +10,8 @@ public sealed class LiveSessionStatsTests
     private static readonly PixelRect Monitor = new(-1920, 0, 2560, 1440);
 
     private const string FullLine =
-        "Live mode summary: 42 s, 5 cycles, 2 frames shown (last 12 words), 1 results dropped, 1 empty results, " +
-        "OCR 2 times (average 551 ms); cycles: 2 changed, 1 unchanged, 1 settled, 1 moving; 3 big changes; " +
+        "Live mode summary: 42 s, 5 cycles, 2 frames shown (last 12 words), first frame after 612 ms (the start waited 31 ms), 1 results dropped, " +
+        "1 empty results, OCR 2 times (average 551 ms); cycles: 2 changed, 1 unchanged, 1 settled, 1 moving; 3 big changes; " +
         "1 failed captures; 13% of 920 tiles moving at the end (region 2560x1440); the user stopped it.";
 
     [Fact]
@@ -41,6 +41,33 @@ public sealed class LiveSessionStatsTests
         Assert.Equal(2, stats.FramesShown);
         Assert.Equal(12, stats.LastWords);
         Assert.Equal(1, stats.FailedCaptures);
+        Assert.Equal(612.4, stats.FirstFrameMs);
+        Assert.Equal(30.5, stats.StartWaitMs);
+    }
+
+    [Fact]
+    public void CountShown_LaterFrames_KeepTheTimeOfTheFirstFrame()
+    {
+        var stats = new LiveSessionStats();
+        Assert.Null(stats.FirstFrameMs);
+
+        stats.CountShown(5, -3);
+        stats.CountShown(6, 900);
+
+        Assert.Equal(0, stats.FirstFrameMs);
+        Assert.Contains("first frame after 0 ms (the start waited 0 ms)", stats.Summary(TimeSpan.Zero, Monitor, 1, 0, "end"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-5, "the start waited 0 ms")]
+    [InlineData(149.5, "the start waited 150 ms")]
+    public void CountStartWait_GivesTheRoundedWaitAndNeverBelowZero(double milliseconds, string expected)
+    {
+        var stats = new LiveSessionStats();
+
+        stats.CountStartWait(milliseconds);
+
+        Assert.Contains($"no frame shown ({expected})", stats.Summary(TimeSpan.Zero, Monitor, 1, 0, "end"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -49,8 +76,8 @@ public sealed class LiveSessionStatsTests
         string line = new LiveSessionStats().Summary(TimeSpan.Zero, default, 0, 0, "it stopped after an error at the Capture stage");
 
         Assert.Equal(
-            "Live mode summary: 0 s, 0 cycles, 0 frames shown (last 0 words), 0 results dropped, 0 empty results, " +
-            "OCR 0 times; cycles: 0 changed, 0 unchanged, 0 settled, 0 moving; 0 big changes; 0 failed captures; " +
+            "Live mode summary: 0 s, 0 cycles, 0 frames shown (last 0 words), no frame shown (the start waited 0 ms), 0 results dropped, " +
+            "0 empty results, OCR 0 times; cycles: 0 changed, 0 unchanged, 0 settled, 0 moving; 0 big changes; 0 failed captures; " +
             "0% of 0 tiles moving at the end (region 0x0); it stopped after an error at the Capture stage.",
             line);
     }
@@ -147,9 +174,10 @@ public sealed class LiveSessionStatsTests
         stats.CountOcr(601);
         stats.CountDropped();
         stats.CountEmpty();
-        stats.CountShown(10);
-        stats.CountShown(12);
+        stats.CountShown(10, 612.4);
+        stats.CountShown(12, 2000);
         stats.CountFailedCapture();
+        stats.CountStartWait(30.5);
         return stats;
     }
 }

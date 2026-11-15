@@ -70,6 +70,7 @@ internal partial class SettingsWindow : Window
         DimStrength.Value = settings.DimOpacity;
         FadeRestEnabled.IsChecked = settings.FadeRestEnabled;
         FadeStrength.Value = settings.FadeRestStrength;
+        LiveMode.IsChecked = settings.LiveMode;
         ShowErrors(new(true));
         UpdatePreview();
     }
@@ -87,6 +88,7 @@ internal partial class SettingsWindow : Window
         DimOpacity = DimStrength.Value,
         FadeRestEnabled = FadeRestEnabled.IsChecked == true,
         FadeRestStrength = FadeStrength.Value,
+        LiveMode = LiveMode.IsChecked == true,
     };
 
     private void OnHotkeyFocus(object sender, KeyboardFocusChangedEventArgs e) => _hotkeys.Suspend();

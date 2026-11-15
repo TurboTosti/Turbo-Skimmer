@@ -64,6 +64,15 @@ internal sealed record LiveModeFailure(OverlayStage Stage, Exception Error);
 /// and the next cycle reads the new frame. This check runs before the render, because the render leaves out the
 /// words in the tiles that are animated now (<see cref="LiveChangeTracker.WithoutMovingWords"/>). So
 /// <see cref="LiveChange.Moving"/> here keeps the result.</description></item>
+/// <item><description>First frame (T17, R28): until the first frame of a session shows, an OCR result shows at once,
+/// like the still overlay: after one capture and one OCR call, without the check capture before the show. On a page
+/// that keeps changing, that check would drop the result, and the first overlay would come one or more cycles later.
+/// A result without words shows nothing, so the next result is still a first one. After the show,
+/// the loop captures one more time (the look after the show). This look has the rules of the check: if the screen
+/// changed during OCR (a scroll), the overlay is concealed at once, and the next cycle reads the new frame. The
+/// look also gives the tracker the same frames as before T17, so moving areas become animated just as soon.</description></item>
+/// <item><description>Start delay: <see cref="Start"/> can delay the first capture (the tray menu must be off the
+/// screen first). The wait for the session before counts toward this delay.</description></item>
 /// <item><description>Time: the tracker gets the clock time of each capture, because some of its rules count
 /// changes within a time (<see cref="LiveChangeTracker.RepeatWindow"/>, <see cref="LiveChangeTracker.StillFor"/>).</description></item>
 /// <item><description>Summary: when a session stops (<see cref="Stop"/> or an error), the loop writes one line with
@@ -161,7 +170,9 @@ internal sealed class LiveModeLoop
     internal int DroppedCount { get; private set; }
 
     /// <summary>Starts a session. It does nothing while a session runs.</summary>
-    public void Start()
+    /// <param name="firstCaptureDelay">The shortest time from now to the first capture. Zero (the default): the first
+    /// capture comes at once, or when the last OCR call of the session before ends.</param>
+    public void Start(TimeSpan firstCaptureDelay = default)
     {
         if (IsRunning)
         {
@@ -169,7 +180,7 @@ internal sealed class LiveModeLoop
         }
 
         var session = new CancellationTokenSource();
-        var state = new SessionState(_clock.Now);
+        var state = new SessionState(_clock.Now) { FirstCaptureDelay = firstCaptureDelay };
         _session = session;
         _state = state;
         LoopTask = RunAsync(LoopTask, session, state);
@@ -202,6 +213,14 @@ internal sealed class LiveModeLoop
         try
         {
             token.ThrowIfCancellationRequested();
+            TimeSpan delay = state.FirstCaptureDelay - (_clock.Now - state.Started);
+            if (delay > TimeSpan.Zero)
+            {
+                await _clock.Delay(delay, token);
+                token.ThrowIfCancellationRequested();
+            }
+
+            state.Stats.CountStartWait((_clock.Now - state.Started).TotalMilliseconds);
             state.FixedRegion = ChooseFixedRegion();
             LogFallbackOnce();
             while (true)
@@ -288,20 +307,11 @@ internal sealed class LiveModeLoop
         token.ThrowIfCancellationRequested();
         state.Stats.CountOcr(ocrMs);
 
-        // A scroll during OCR makes the result old. Drop it: the next cycle reads the new frame. A tile that started
-        // to move (Moving) does not make it old: the render leaves out its words.
-        state.Stage = OverlayStage.Capture;
-        PixelBuffer? now = await TryCaptureAsync(state, region, token);
-        if (now is null)
+        // Until the first frame of the session shows, a result shows at once and gets its look after the show (see
+        // the remarks). Later results get the check capture before the render.
+        bool first = !state.FirstFrameShown;
+        if (!first && !await IsCurrentAsync(state, region, token))
         {
-            return;
-        }
-
-        if (Observe(state, now) == LiveChange.Changed)
-        {
-            DroppedCount++;
-            state.Stats.CountDropped();
-            Forget(state);
             return;
         }
 
@@ -324,10 +334,40 @@ internal sealed class LiveModeLoop
         _surface.Show(region, overlay.Bitmap);
         state.Concealed = false;
         state.Fresh = true;
-        state.Stats.CountShown(overlay.WordCount);
+        state.FirstFrameShown = true;
+        state.Stats.CountShown(overlay.WordCount, (_clock.Now - state.Started).TotalMilliseconds);
         double showMs = Lap(lap);
         FrameShown?.Invoke(this, new OverlayTimings(captureMs, ocrMs, overlay.LayoutMs, overlay.RenderMs, showMs,
             total.Elapsed.TotalMilliseconds, overlay.WordCount));
+        if (first && await IsCurrentAsync(state, region, token))
+        {
+            // The look after the show of the first result found no change. Without capture exclusion, the look
+            // concealed the overlay: show it again.
+            RevealIfFresh(state);
+        }
+    }
+
+    /// <summary>The check capture after OCR: false when the result is old (a scroll during OCR, so the loop drops it)
+    /// or the capture failed. A tile that started to move (Moving) does not make it old: the render leaves out its
+    /// words.</summary>
+    private async Task<bool> IsCurrentAsync(SessionState state, PixelRect region, CancellationToken token)
+    {
+        state.Stage = OverlayStage.Capture;
+        PixelBuffer? now = await TryCaptureAsync(state, region, token);
+        if (now is null)
+        {
+            return false;
+        }
+
+        if (Observe(state, now) != LiveChange.Changed)
+        {
+            return true;
+        }
+
+        DroppedCount++;
+        state.Stats.CountDropped();
+        Forget(state);
+        return false;
     }
 
     /// <summary>Gives the tracker the frame and the time of its capture, and counts a big change.</summary>
@@ -541,6 +581,13 @@ internal sealed class LiveModeLoop
 
         /// <summary>True when the summary line is in the log.</summary>
         public bool SummaryWritten { get; set; }
+
+        /// <summary>The shortest time from <see cref="Started"/> to the first capture.</summary>
+        public TimeSpan FirstCaptureDelay { get; init; }
+
+        /// <summary>True after the first frame of the session showed. Until then, a result shows without the check
+        /// capture before the show.</summary>
+        public bool FirstFrameShown { get; set; }
 
         /// <summary>The region of "monitor under the mouse" scope, or null in "active window" scope.</summary>
         public PixelRect? FixedRegion { get; set; }

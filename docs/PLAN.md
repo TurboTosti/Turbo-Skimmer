@@ -339,14 +339,19 @@ text do not agree, do what the note says.
 - **T21: two text fixes (T18 review).** This note overrides "do not change older release sections". T21
   changes these lines before it runs `package.ps1`, so the zip has the correct README:
   - `ErrorLog.Format` writes the date and time before each message. So the summary line does not start with
-    `Live mode summary:`. In `README.md` (line 300, "Find the last line that starts with") and in the T14,
-    T16, T17, T18 and T20 sections of `docs/MANUAL-TESTS.md`, write "has `Live mode summary:` after the date
-    and time" (or the same words in the sentence).
+    `Live mode summary:`. In `README.md` ("Find the last line that starts with", near line 305) and in the
+    T14, T16, T17, T18 and T20 sections of `docs/MANUAL-TESTS.md` (also the T20 intro), write "has
+    `Live mode summary:` after the date and time" (or the same words in the sentence). Find every place with
+    `grep -n "starts with \`Live mode summary" README.md docs/MANUAL-TESTS.md`.
   - The first T18 item tells the user to write down the fade settings. After an update from 0.1.0, these
     settings do not exist yet: they get their defaults (fade off, 40%). Add this to the T18 item, and say
     the same in the T21 section.
 - **T21: more text fixes (T19 review).**
   - `README.md` line 121 says that the tooltip shows "Turbo Skimmer – live mode on" while live mode is on.
     Add "unless the hotkey is in use" (T19 shows "hotkey in use" first).
-  - `docs/MANUAL-TESTS.md`: the sections must be in task order (T18 before T19), each with one blank line
-    before its `##` heading. Remove exact duplicate lines from the merges, and keep every distinct item.
+  - `docs/MANUAL-TESTS.md`: the sections must be in task order (T18, T19, T20, then T21), each with one blank
+    line before its `##` heading. Remove exact duplicate lines from the merges, and keep every distinct item.
+    T20 changed the T17 "Busy page" item on purpose: keep the T20 text of that item.
+- **T20: accepted deviation (T20 review).** `Moving` at the cycle capture shows the last overlay again without
+  the words of the moving tiles. It does not conceal the full overlay. The manager accepts this: the T20
+  acceptance needs it, although the task text said "Moving keeps its T14 rules".

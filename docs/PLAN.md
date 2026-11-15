@@ -42,6 +42,7 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 | R26 | Live mode works on the user's PC: the overlay shows on a normal page within about 2 s, also when a part of the screen keeps changing (the user's report, 2026-11-14). When live mode stops, `errors.log` gets one summary line with counts only. | T14 |
 | R27 | Option "Fade the rest of each word": the part after the bold start is drawn closer to the background colour, with a strength setting. Off by default (the user's request, 2026-11-14). | T15 |
 | R28 | Live mode is a switch that stays on: Ctrl+Alt+Shift+B (or the tray item) turns it on and off. While it is on, Ctrl+Alt+B or Esc closes the overlay, and the next Ctrl+Alt+B starts live mode again. The first live overlay shows as fast as the normal one (the user, 2026-11-15). | T17 |
+| R29 | Privacy options (the user, 2026-11-15): Turbo Skimmer keeps its own crash reports on the PC. The settings window offers the telemetry options of O&O ShutUp10++ and Win11Debloat that relate to this tool, off by default, with a warning that they apply to the whole Windows account. | T22 |
 
 ## Decisions
 
@@ -85,6 +86,11 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 - **D13 No code signing for now (decided by the user, 2026-11-14).** `TurboSkimmer.exe` is not signed. The
   README tells the user to click More info > Run anyway when SmartScreen shows "Windows protected your PC".
   If the app gets a wider audience, plan a devops task that signs the exe in `package.ps1`.
+- **D14 Privacy options (decided by the user, 2026-11-15).** Turbo Skimmer excludes itself from Windows Error
+  Reporting (a crash dump can hold screen pixels or recognised text). The settings window offers account-wide
+  telemetry options: HKCU values only, no administrator rights, off by default, with a warning. Machine-wide
+  settings (optional diagnostic data, the telemetry service) stay out of the app, because they need
+  administrator rights and change every account. The app opens the Windows page for them instead.
 
 ## Architecture
 
@@ -355,3 +361,14 @@ text do not agree, do what the note says.
 - **T20: accepted deviation (T20 review).** `Moving` at the cycle capture shows the last overlay again without
   the words of the moving tiles. It does not conceal the full overlay. The manager accepts this: the T20
   acceptance needs it, although the task text said "Moving keeps its T14 rules".
+- **T22, T23: privacy options (the user, 2026-11-15; R29, D14).** The user wants people to feel safe. Turbo
+  Skimmer itself sends nothing (R17). The options are an extra step, and the UI text must say so.
+  - T22 writes only HKCU values. Never write HKLM, never ask for administrator rights, never stop a service.
+  - The warning must say that the options apply to the whole Windows account on this PC, not only to Turbo
+    Skimmer, and that the screen and its text always stay on the PC with or without the options.
+  - The privacy boxes show the Windows state, not a saved Turbo Skimmer setting. Restore defaults does not
+    change them.
+  - `docs/MANUAL-TESTS.md`: the T22 and T23 sections go after T21 and before "## Final review (manager)".
+    "Final review (manager)" stays the last section.
+  - T23: version 0.2.3 after T22. The zip also gets the README fix from the final review ("press **Esc** to
+    close the bold text").

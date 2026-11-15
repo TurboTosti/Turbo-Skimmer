@@ -143,3 +143,17 @@ In each T14 item: if the bold text does not show or does not stay, stop live mod
 - T15: Include words with leading punctuation or numbers. These prefixes keep their original colour when fading is on.
 - T15: Repeat the light and dark page checks with **Dim parts without text** on and off. Fading stays the same.
 - T15: Turn on live mode with fading at 80%. Scroll, then stop. Updated words have faded ends and unchanged bold starts.
+
+## T16 Release 0.2.0
+Use `release-artifacts\TurboSkimmer-0.2.0-win-x64.zip`. Start with version 0.1.0 installed and running, with **Start with Windows** on.
+- T16: In 0.1.0, open Settings and write down the values (bold ratio, font, hotkeys, OCR language, what to read, dim, dim strength). Close the window with Cancel.
+- T16: Start the 0.2.0 exe while 0.1.0 still runs (extract the zip to a new folder first). The message "Turbo Skimmer is already running. Find it in the tray, next to the clock." appears, and only one tray icon stays.
+- T16: Right-click the tray icon and click **Exit**. Extract the zip, and put the new `TurboSkimmer.exe` in place of the old one (click **Replace the file in the destination**). Windows replaces it without a "file in use" message.
+- T16: Open a command prompt in that folder and run `TurboSkimmer.exe --version`. You see `0.2.0` (it can appear after the next prompt line).
+- T16: Double-click the new `TurboSkimmer.exe`. The tray icon appears within a few seconds. No message about a setting that was changed to an allowed value appears.
+- T16: Open Settings. Every value is the same as the values that you wrote down. **Fade the rest of each word** is off, and **Fade strength** is 40% and not available. Click Cancel.
+- T16: Sign out of Windows and sign in again. The tray icon appears. In Task Manager, on the **Details** tab, right-click `TurboSkimmer.exe` and click **Properties**, then **Details**. **Product version** is 0.2.0.
+- T16: Open Settings, turn on **Fade the rest of each word**, set **Fade strength** to 60% and click **Save**. Open a web page with text and press Ctrl+Alt+B. The bold starts keep the text colour, and the rest of each word is lighter on a light page (darker on a dark page). Press Esc.
+- T16: Open the Agent Manager dashboard on a project page with a running log and a countdown. Press Ctrl+Alt+Shift+B. Within about 3 seconds, the still text gets bold starts with faded ends, and the countdown gets none. The bold text stays for 30 seconds.
+- T16: Press Esc. Open `%AppData%\TurboSkimmer\errors.log` (Win+R, `notepad %AppData%\TurboSkimmer\errors.log`). The last line starts with `Live mode summary:` and ends with `the user stopped it.`. It has only numbers and times.
+- T16: Open Settings, turn off **Fade the rest of each word** and click **Save**. Press Ctrl+Alt+B on the web page. Every letter has its original colour again.

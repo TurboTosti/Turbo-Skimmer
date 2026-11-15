@@ -39,7 +39,7 @@ Turbo Skimmer uses no network and never saves a screenshot.
 
 ## Install and start
 
-1. Download the zip file `TurboSkimmer-<version>-win-x64.zip`.
+1. Download the zip file `TurboSkimmer-0.2.0-win-x64.zip` (version 0.2.0).
 2. Right-click the zip file and click **Extract All**. Choose a folder that you keep, for example a new
    folder `Turbo Skimmer` in your Documents folder.
 3. Open that folder and double-click `TurboSkimmer.exe`.
@@ -54,6 +54,19 @@ No window opens. Turbo Skimmer waits in the tray until you press the hotkey. If 
 a message tells you that it is already running.
 
 To start Turbo Skimmer each time you sign in to Windows, turn on **Start with Windows** in the settings.
+
+### Update to a new version
+
+1. Right-click the tray icon and click **Exit**. Windows cannot replace `TurboSkimmer.exe` while it runs.
+2. Extract the new zip file. Put the new `TurboSkimmer.exe` in place of the old one (click **Replace the
+   file in the destination** if Windows asks).
+3. Double-click the new `TurboSkimmer.exe`. To see the version, open a command prompt in that folder and
+   run `TurboSkimmer.exe --version`.
+
+Your settings stay: they are in `%AppData%\TurboSkimmer`, not next to the exe. New settings get their default
+values. If **Start with Windows** is on, Turbo Skimmer updates the start-up entry each time it starts, so the
+entry points to the new exe, also in another folder. The first start of the new version can take a few
+seconds longer: it unpacks its own helper files to `%TEMP%\.net\TurboSkimmer`.
 
 ## How to use it
 
@@ -334,7 +347,7 @@ The script runs the tests, publishes one self-contained `TurboSkimmer.exe`, runs
 `--self-test`, and makes `release-artifacts\TurboSkimmer-<version>-win-x64.zip` (`TurboSkimmer.exe` and this
 README). It also writes the self-test report `release-artifacts\TurboSkimmer-<version>-self-test.txt`. The
 first run needs the internet, to download the Windows runtime packages. The version is in
-`Directory.Build.props`.
+`Directory.Build.props` (now 0.2.0, so the zip is `TurboSkimmer-0.2.0-win-x64.zip`).
 
 Run from source: `dotnet run --project src/TurboSkimmer.App`.
 

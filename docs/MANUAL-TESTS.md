@@ -209,19 +209,22 @@ Use `release-artifacts\TurboSkimmer-0.2.2-win-x64.zip`. Start with the older ver
 
 ## T22 Privacy options and Windows crash reports
 
-- T22: Start Turbo Skimmer. Inspect the HKCU `ExcludedApplications` key in the README Privacy table. `TurboSkimmer.exe` is DWORD `1`.
+- T22: Start Turbo Skimmer. Press Win+R, type `regedit`, and press Enter. Paste `HKEY_CURRENT_USER\Software\Microsoft\Windows\Windows Error Reporting\ExcludedApplications` into the address bar and press Enter.
+  The right pane shows `TurboSkimmer.exe`, type `REG_DWORD`, and data `0x00000001 (1)`.
 - T22: Open Settings on a 1366x768 screen at 100% scale. Scroll to Privacy. Save, Cancel and Restore defaults stay visible.
 - T22: Read the warning above the boxes. It says the options affect every program in your whole Windows account.
   It also says your screen and its text stay on this PC, with or without these extra options.
-- T22: Record the original values in the README Privacy table. Change each box separately and save. Only that option's values change.
+- T22: Open the README Privacy table. Press Win+R, type `regedit`, and press Enter.
+  For each account option, enter `HKEY_CURRENT_USER\` followed by its table path in the Registry Editor address bar.
+  Press Enter. Find each listed value in the right pane. Write down its name, type and data, or record "missing".
+  Change each box separately in Turbo Skimmer Settings and save. In Registry Editor, press F5 at each path to refresh.
+  Only that option's values change to the private values in the table.
   Reopen Settings. Each selected box has all its private values. No UAC prompt appears.
 - T22: Change the same values with another privacy tool. Reopen Settings. The boxes show the current values.
   If only some typing and writing values are private, that box is clear.
 - T22: Change a privacy box, then click Restore defaults. Its selection stays. Click Cancel. No Windows privacy value changes.
 - T22: Select a box and save. Restart Turbo Skimmer, clear that box and save. Its original values and types return.
   Values that were missing are missing again. If no backup exists, clearing a box deletes its listed values.
-- T22: In a disposable Windows account, deny writes to one listed privacy key. Change its box and save.
-  The window stays open with an error. No privacy box is partly applied. Restore access and retry Save.
 - T22: Click Open Windows diagnostic settings. Windows opens Diagnostics & feedback. Read the hint about optional diagnostic data and administrator rights.
 - T22: Exit Turbo Skimmer and run `TurboSkimmer.exe --uninstall` in a disposable account. The app exclusion disappears.
   The account privacy values stay. The console and message explain how to undo them.

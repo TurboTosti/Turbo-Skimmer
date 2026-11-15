@@ -44,6 +44,17 @@
                     <TextBlock x:Name="Preview" FontSize="18" TextOptions.TextFormattingMode="Ideal"
                                AutomationProperties.Name="Bold ratio preview"/>
                 </Border>
+                <CheckBox x:Name="FadeRestEnabled" Content="Fade the rest of each word"
+                          Checked="OnFadeChanged" Unchecked="OnFadeChanged" Margin="0,10,0,0"/>
+                <TextBlock Text="Make the part after each bold start blend into the page background."/>
+                <Label Content="Fade strength" Target="{Binding ElementName=FadeStrength}"/>
+                <TextBlock Text="Choose 10% for a slight fade or 80% for a strong fade. Bold starts keep their colour."/>
+                <DockPanel>
+                    <TextBlock x:Name="FadeValue" DockPanel.Dock="Right" Width="45"/>
+                    <Slider x:Name="FadeStrength" Minimum="0.1" Maximum="0.8" TickFrequency="0.05"
+                            SmallChange="0.05" LargeChange="0.1" IsSnapToTickEnabled="True"
+                            ValueChanged="OnPreviewChanged" IsEnabled="{Binding IsChecked, ElementName=FadeRestEnabled}"/>
+                </DockPanel>
                 <Label Content="_Font" Target="{Binding ElementName=FontChoice}"/>
                 <ComboBox x:Name="FontChoice" SelectionChanged="OnFontChanged" IsTextSearchEnabled="True"/>
                 <TextBlock Text="Use this font for the preview and the words on screen."/>

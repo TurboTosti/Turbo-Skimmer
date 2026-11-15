@@ -18,7 +18,8 @@ internal static class OverlayText
     /// <param name="fontFamily">The font family name. WPF uses a fallback font when the family is missing.</param>
     /// <param name="sizePx">The font size (em size) in pixels.</param>
     /// <param name="brush">The text brush.</param>
-    public static FormattedText Format(WordSplit split, string fontFamily, double sizePx, Brush brush)
+    /// <param name="restBrush">An optional brush for Rest only.</param>
+    public static FormattedText Format(WordSplit split, string fontFamily, double sizePx, Brush brush, Brush? restBrush = null)
     {
         string lead = split.Lead ?? string.Empty;
         string bold = split.Bold ?? string.Empty;
@@ -29,6 +30,11 @@ internal static class OverlayText
         if (bold.Length > 0)
         {
             formatted.SetFontWeight(FontWeights.Bold, lead.Length, bold.Length);
+        }
+
+        if (restBrush is not null && !string.IsNullOrEmpty(split.Rest))
+        {
+            formatted.SetForegroundBrush(restBrush, lead.Length + bold.Length, split.Rest.Length);
         }
 
         return formatted;

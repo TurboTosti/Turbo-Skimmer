@@ -117,8 +117,12 @@ internal static class OverlayRenderer
     {
         foreach (OverlayWord word in scene.Words)
         {
-            WordGlyphs.Get(word.Split, style.FontFamily).Draw(context, brushes.Get(word.Foreground), word.FontSizePx,
-                word.ScaleX, word.OriginX, SnapBaseline(word.BaselineY));
+            Brush? restBrush = style.FadeRestEnabled
+                ? brushes.Get(WordFade.Blend(word.Foreground, word.Background, style.FadeRestStrength))
+                : null;
+            WordGlyphs.Get(word.Split, style.FontFamily, style.FadeRestEnabled)
+                .Draw(context, brushes.Get(word.Foreground), word.FontSizePx,
+                    word.ScaleX, word.OriginX, SnapBaseline(word.BaselineY), restBrush);
         }
     }
 

@@ -21,6 +21,8 @@ public sealed class AppSettingsTests
         Assert.False(settings.StartWithWindows);
         Assert.False(settings.DimEnabled);
         Assert.Equal(0.25, settings.DimOpacity);
+        Assert.False(settings.FadeRestEnabled);
+        Assert.Equal(0.4, settings.FadeRestStrength);
         Assert.Equal(500, settings.LiveIntervalMs);
     }
 
@@ -64,6 +66,22 @@ public sealed class AppSettingsTests
 
         Assert.Equal(expected, valid.DimOpacity);
         AssertWarnings(warnings, warns ? 1 : 0, "dim strength");
+    }
+
+    [Theory]
+    [InlineData(0, 0.1, true)]
+    [InlineData(1, 0.8, true)]
+    [InlineData(double.NaN, 0.4, true)]
+    [InlineData(double.NegativeInfinity, 0.1, true)]
+    [InlineData(double.PositiveInfinity, 0.8, true)]
+    [InlineData(0.1, 0.1, false)]
+    [InlineData(0.8, 0.8, false)]
+    [InlineData(0.4, 0.4, false)]
+    public void Validate_FadeRestStrength_IsClampedWithWarning(double value, double expected, bool warns)
+    {
+        AppSettings valid = new AppSettings { FadeRestStrength = value }.Validate(out IReadOnlyList<string> warnings);
+        Assert.Equal(expected, valid.FadeRestStrength);
+        AssertWarnings(warnings, warns ? 1 : 0, "fade strength");
     }
 
     [Theory]

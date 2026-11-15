@@ -35,6 +35,10 @@ public sealed partial record AppSettings
     /// <summary>The default dim opacity.</summary>
     public const double DefaultDimOpacity = 0.25;
 
+    public const double MinFadeRestStrength = 0.1;
+    public const double MaxFadeRestStrength = 0.8;
+    public const double DefaultFadeRestStrength = 0.4;
+
     /// <summary>The shortest live-mode interval in milliseconds.</summary>
     public const int MinLiveIntervalMs = 250;
 
@@ -77,6 +81,12 @@ public sealed partial record AppSettings
     /// <summary>How dark the dim mask is, 0.05 to 0.6.</summary>
     public double DimOpacity { get; init; } = DefaultDimOpacity;
 
+    /// <summary>True when the non-bold rest of each word fades toward its background colour (R27).</summary>
+    public bool FadeRestEnabled { get; init; }
+
+    /// <summary>How far the rest colour moves toward the background, 0.1 to 0.8.</summary>
+    public double FadeRestStrength { get; init; } = DefaultFadeRestStrength;
+
     /// <summary>The time between two live-mode captures in milliseconds, 250 to 2000 (R20).</summary>
     public int LiveIntervalMs { get; init; } = DefaultLiveIntervalMs;
 
@@ -95,6 +105,7 @@ public sealed partial record AppSettings
             Version = ValidVersion(Version, list),
             BoldRatio = Clamp(BoldRatio, BoldSplitter.MinRatio, BoldSplitter.MaxRatio, BoldSplitter.DefaultRatio, "bold ratio", list),
             DimOpacity = Clamp(DimOpacity, MinDimOpacity, MaxDimOpacity, DefaultDimOpacity, "dim strength", list),
+            FadeRestStrength = Clamp(FadeRestStrength, MinFadeRestStrength, MaxFadeRestStrength, DefaultFadeRestStrength, "fade strength", list),
             LiveIntervalMs = Clamp(LiveIntervalMs, MinLiveIntervalMs, MaxLiveIntervalMs, list),
             FontFamily = ValidFont(FontFamily, list),
             OcrLanguage = ValidLanguage(OcrLanguage, list),

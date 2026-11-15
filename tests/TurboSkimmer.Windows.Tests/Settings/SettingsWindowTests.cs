@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
 using TurboSkimmer.Bolding;
 using TurboSkimmer.Hotkeys;
 using TurboSkimmer.Settings;
@@ -113,6 +114,67 @@ public sealed class SettingsWindowTests
                 window.LoadDraft(new AppSettings());
                 Assert.Equal(new AppSettings(), window.ReadDraft());
                 Assert.False(System.IO.File.Exists(settings.FilePath));
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public void FadeControls_EditSaveCancelAndDefaults_KeepExpectedValues()
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            var log = new FakeLog();
+            var store = new SettingsStore(folder.Combine("settings.json"));
+            store.Save(new AppSettings { FadeRestEnabled = true, FadeRestStrength = 0.8 });
+            var settings = new SettingsService(store, log);
+            settings.Load();
+            using var hotkeys = new HotkeyService();
+            // Exercise the real save workflow without registering hotkeys or changing the registry.
+            var editor = new SettingsEditor(settings,
+                (main, live) => new(new(main, HotkeyStatus.Ok, 0), new(live, HotkeyStatus.Ok, 0)),
+                () => { }, _ => { }, log);
+            var window = new SettingsWindow(settings, editor, hotkeys, log, []);
+            try
+            {
+                var enabled = (CheckBox)window.FindName("FadeRestEnabled");
+                var strength = (Slider)window.FindName("FadeStrength");
+                var preview = (TextBlock)window.FindName("Preview");
+                Assert.True(enabled.IsChecked);
+                Assert.Equal(0.8, strength.Value);
+                Assert.True(strength.IsEnabled);
+                Color strong = ((SolidColorBrush)preview.Inlines.OfType<Run>().ElementAt(2).Foreground).Color;
+                strength.Value = 0.1;
+                Color weak = ((SolidColorBrush)preview.Inlines.OfType<Run>().ElementAt(2).Foreground).Color;
+                Assert.NotEqual(strong, weak);
+                Assert.Equal(preview.Foreground, preview.Inlines.OfType<Run>().ElementAt(1).Foreground);
+                Assert.True(editor.Save(window.ReadDraft()).Success);
+                Assert.True(store.Load().Settings.FadeRestEnabled);
+                Assert.Equal(0.1, store.Load().Settings.FadeRestStrength);
+
+                enabled.IsChecked = false;
+                Assert.False(strength.IsEnabled);
+                Assert.Equal(preview.Foreground, preview.Inlines.OfType<Run>().ElementAt(2).Foreground);
+                Assert.True(editor.Save(window.ReadDraft()).Success);
+                Assert.False(store.Load().Settings.FadeRestEnabled);
+
+                enabled.IsChecked = true;
+                strength.Value = 0.8;
+                var footer = (StackPanel)((Grid)window.Content).Children[1];
+                var buttons = (WrapPanel)footer.Children[1];
+                ((Button)buttons.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(enabled.IsChecked);
+                Assert.False(strength.IsEnabled);
+                Assert.Equal(0.4, strength.Value);
+                Assert.Equal(0.1, store.Load().Settings.FadeRestStrength);
+
+                enabled.IsChecked = true;
+                ((Button)buttons.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(store.Load().Settings.FadeRestEnabled);
+                Assert.Equal(0.1, store.Load().Settings.FadeRestStrength);
+                Assert.False(window.IsVisible);
+                Assert.Empty(hotkeys.RegisteredGestures);
             }
             finally { window.Close(); }
         });

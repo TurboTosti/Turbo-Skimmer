@@ -52,25 +52,35 @@ internal sealed record LiveModeFailure(OverlayStage Stage, Exception Error);
 /// <item><description><see cref="LiveChange.Unchanged"/>: nothing happens, and OCR does not run. Blinking tiles (a
 /// text caret) and animated tiles (a video, a log that keeps scrolling, a countdown, typing) do not count as
 /// changes.</description></item>
-/// <item><description><see cref="LiveChange.Changed"/>: the old overlay is concealed at once (it no longer matches
-/// the screen). Then OCR runs, and the new overlay shows.</description></item>
-/// <item><description><see cref="LiveChange.Moving"/>: a tile became animated. The old overlay is concealed at once
-/// (it can have old words on that tile). Then OCR runs, and the new overlay shows without the words of the moving
-/// tiles.</description></item>
+/// <item><description><see cref="LiveChange.Changed"/> with a big change (more than a quarter of the tiles: a scroll,
+/// a new page), or the first frame of a region: the old overlay is concealed at once (it no longer matches the
+/// screen). Then OCR runs, and the new overlay shows.</description></item>
+/// <item><description><see cref="LiveChange.Changed"/> with a small change (T20,
+/// <see cref="LiveChangeTracker.LastWasSmallChange"/>): only the words on the changed tiles are old. The overlay
+/// shows again at once without them (<see cref="LiveChangeTracker.WithoutOldWords"/>); the rest stays on the screen,
+/// so a countdown or a small animation gives no flash. Then OCR runs, and the new overlay shows. When no shown word
+/// is on a changed tile, the overlay stays as it is.</description></item>
+/// <item><description><see cref="LiveChange.Moving"/>: a tile became animated. The overlay can have old words on that
+/// tile: it shows again at once without them, as after a small change (T20; before T20 it was concealed). Then OCR
+/// runs, and the new overlay shows without the words of the moving tiles.</description></item>
 /// <item><description><see cref="LiveChange.Settled"/>: an animated tile is still again. OCR runs, and the old
 /// overlay stays until the new one shows: it still matches the screen, but it left out the words of that tile.</description></item>
-/// <item><description>Old results: after OCR, the loop captures again. If the tracker says
-/// <see cref="LiveChange.Changed"/> for this frame (a scroll while OCR ran), the result is old: the loop drops it,
-/// and the next cycle reads the new frame. This check runs before the render, because the render leaves out the
-/// words in the tiles that are animated now (<see cref="LiveChangeTracker.WithoutMovingWords"/>). So
-/// <see cref="LiveChange.Moving"/> here keeps the result.</description></item>
+/// <item><description>Old results: after OCR, the loop captures again (the check capture). If the tracker finds a big
+/// change in this frame (a scroll while OCR ran), the result is old: the loop drops it and conceals the overlay, and
+/// the next cycle reads the new frame. After a small change, the result is still right on the other tiles: it shows
+/// without the words on the changed tiles, and the next cycle runs OCR again for them (T20). This check runs before
+/// the render, because the render leaves out the words in the tiles that are animated now
+/// (<see cref="LiveChangeTracker.WithoutOldWords"/>). So <see cref="LiveChange.Moving"/> here keeps the result.</description></item>
 /// <item><description>First frame (T17, R28): until the first frame of a session shows, an OCR result shows at once,
 /// like the still overlay: after one capture and one OCR call, without the check capture before the show. On a page
 /// that keeps changing, that check would drop the result, and the first overlay would come one or more cycles later.
 /// A result without words shows nothing, so the next result is still a first one. After the show,
-/// the loop captures one more time (the look after the show). This look has the rules of the check: if the screen
-/// changed during OCR (a scroll), the overlay is concealed at once, and the next cycle reads the new frame. The
-/// look also gives the tracker the same frames as before T17, so moving areas become animated just as soon.</description></item>
+/// the loop captures one more time (the look after the show). This look has the rules of the check: after a big
+/// change (a scroll during OCR), the overlay is concealed at once, and the next cycle reads the new frame. After a
+/// small change, or when a tile moves now, the overlay shows again without the old words (T20). The look also gives
+/// the tracker the same frames as before T17, so moving areas become animated just as soon.</description></item>
+/// <item><description>Stable frame (T20): the summary gives the time to the first frame after which the overlay stayed
+/// on the screen for <see cref="LiveSessionStats.StableFor"/> without a full conceal.</description></item>
 /// <item><description>Start delay: <see cref="Start"/> can delay the first capture (the tray menu must be off the
 /// screen first). The wait for the session before counts toward this delay.</description></item>
 /// <item><description>Time: the tracker gets the clock time of each capture, because some of its rules count
@@ -252,8 +262,8 @@ internal sealed class LiveModeLoop
         // source without a timer or a wait handle holds no unmanaged resources.
     }
 
-    /// <summary>One cycle: capture and compare. When the frame needs OCR: conceal (only when it changed), OCR, check,
-    /// render and show.</summary>
+    /// <summary>One cycle: capture and compare. When the frame needs OCR: conceal the overlay (a big change) or show it
+    /// without the old words (a small change), OCR, check, render and show.</summary>
     private async Task RunCycleAsync(SessionState state, CancellationToken token)
     {
         CycleCount++;
@@ -268,9 +278,11 @@ internal sealed class LiveModeLoop
 
         if (region != state.Region)
         {
-            // Another region (the active window moved): the tiles cover other pixels.
+            // Another region (the active window moved): the tiles cover other pixels, and the overlay belongs to the
+            // old region.
             state.Tracker.Reset();
             state.Region = region;
+            Forget(state);
         }
 
         PixelBuffer? pixels = await TryCaptureAsync(state, region, token);
@@ -282,11 +294,18 @@ internal sealed class LiveModeLoop
         double captureMs = total.Elapsed.TotalMilliseconds;
         LiveChange change = Observe(state, pixels);
         state.Stats.Count(change);
-        if (change is LiveChange.Changed or LiveChange.Moving)
+        if (change == LiveChange.Changed && !state.Tracker.LastWasSmallChange)
         {
-            // The overlay no longer matches the screen, or it can have old words on a tile that moves now. Hide it
+            // A big change (a scroll, a new page) or a new region: the overlay no longer matches the screen. Hide it
             // before the slow part.
             Forget(state);
+        }
+        else if (change is LiveChange.Changed or LiveChange.Moving)
+        {
+            // A small change, or a tile that moves now: only the words on those tiles are old (T20). The overlay shows
+            // again without them at once, and OCR reads the new words.
+            state.HasResult = false;
+            await ShowWithoutOldWordsAsync(state, settings, token);
         }
         else if (change == LiveChange.Unchanged && state.HasResult)
         {
@@ -296,7 +315,8 @@ internal sealed class LiveModeLoop
         }
         else
         {
-            // Settled, or the last result was dropped: an overlay on the screen still matches it. It stays.
+            // Settled, or the last result was dropped or left out words: an overlay on the screen still matches the
+            // screen. It stays.
             RevealIfFresh(state);
         }
 
@@ -310,67 +330,147 @@ internal sealed class LiveModeLoop
         // Until the first frame of the session shows, a result shows at once and gets its look after the show (see
         // the remarks). Later results get the check capture before the render.
         bool first = !state.FirstFrameShown;
-        if (!first && !await IsCurrentAsync(state, region, token))
+        LiveChange check = LiveChange.Unchanged;
+        if (!first)
         {
-            return;
+            if (await CheckAsync(state, region, token) is not { } found)
+            {
+                return;
+            }
+
+            check = found;
         }
 
+        // The first result belongs to the last observed frame: only the words on moving tiles go. After the check
+        // capture, the words on the tiles that changed since this frame go too.
+        OcrPage words = first ? state.Tracker.WithoutMovingWords(page) : state.Tracker.WithoutOldWords(page);
         state.Stage = OverlayStage.Render;
-        RenderedOverlay overlay = await _renderer.RenderAsync(state.Tracker.WithoutMovingWords(page), pixels, settings, token);
+        RenderedOverlay overlay = await _renderer.RenderAsync(words, pixels, settings, token);
         token.ThrowIfCancellationRequested();
-        state.HasResult = true;
+
+        // After a small change at the check, the words on the changed tiles are missing: the next cycle reads them.
+        state.HasResult = check != LiveChange.Changed;
         if (overlay.WordCount == 0)
         {
-            // No text (or only in moving tiles): nothing to show, and an older overlay goes. The same frame does not
-            // run OCR again.
+            // No text (or only on moving or changed tiles): nothing to show, and an older overlay goes. The same
+            // frame does not run OCR again.
             state.Stats.CountEmpty();
-            Conceal(state);
-            state.Fresh = false;
+            HideFrame(state);
             return;
         }
 
         state.Stage = OverlayStage.Show;
         lap.Restart();
-        _surface.Show(region, overlay.Bitmap);
-        state.Concealed = false;
-        state.Fresh = true;
+        Show(state, region, overlay, words, pixels);
         state.FirstFrameShown = true;
-        state.Stats.CountShown(overlay.WordCount, (_clock.Now - state.Started).TotalMilliseconds);
+        state.Stats.CountShown(overlay.WordCount, SinceStartMs(state));
         double showMs = Lap(lap);
         FrameShown?.Invoke(this, new OverlayTimings(captureMs, ocrMs, overlay.LayoutMs, overlay.RenderMs, showMs,
             total.Elapsed.TotalMilliseconds, overlay.WordCount));
-        if (first && await IsCurrentAsync(state, region, token))
+        if (first)
         {
-            // The look after the show of the first result found no change. Without capture exclusion, the look
-            // concealed the overlay: show it again.
+            await LookAfterTheShowAsync(state, region, settings, token);
+        }
+    }
+
+    /// <summary>The look after the show of the first result (T17): one more capture with the rules of the check
+    /// capture. A big change conceals the overlay at once, and the next cycle reads the new frame. A small change, or
+    /// a tile that moves now, shows the overlay again without the old words (T20).</summary>
+    private async Task LookAfterTheShowAsync(SessionState state, PixelRect region, AppSettings settings, CancellationToken token)
+    {
+        if (await CheckAsync(state, region, token) is not { } look)
+        {
+            return;
+        }
+
+        if (look == LiveChange.Changed)
+        {
+            // The words on the changed tiles go: the next cycle reads them.
+            state.HasResult = false;
+        }
+
+        if (look is LiveChange.Changed or LiveChange.Moving)
+        {
+            await ShowWithoutOldWordsAsync(state, settings, token);
+        }
+        else
+        {
+            // No change. Without capture exclusion, the look concealed the overlay: show it again.
             RevealIfFresh(state);
         }
     }
 
-    /// <summary>The check capture after OCR: false when the result is old (a scroll during OCR, so the loop drops it)
-    /// or the capture failed. A tile that started to move (Moving) does not make it old: the render leaves out its
-    /// words.</summary>
-    private async Task<bool> IsCurrentAsync(SessionState state, PixelRect region, CancellationToken token)
+    /// <summary>The check capture after OCR, and the look after the first show. Null when the capture failed, or when
+    /// the result is old: a big change (a scroll during OCR) drops it and conceals the overlay, and the next cycle
+    /// reads the new frame. Else the change of the new frame. A small change or a tile that started to move does not
+    /// make the result old: the render leaves out the words on those tiles
+    /// (<see cref="LiveChangeTracker.WithoutOldWords"/>).</summary>
+    private async Task<LiveChange?> CheckAsync(SessionState state, PixelRect region, CancellationToken token)
     {
         state.Stage = OverlayStage.Capture;
         PixelBuffer? now = await TryCaptureAsync(state, region, token);
         if (now is null)
         {
-            return false;
+            return null;
         }
 
-        if (Observe(state, now) != LiveChange.Changed)
+        LiveChange change = Observe(state, now);
+        if (change != LiveChange.Changed || state.Tracker.LastWasSmallChange)
         {
-            return true;
+            return change;
         }
 
         DroppedCount++;
         state.Stats.CountDropped();
         Forget(state);
-        return false;
+        return null;
     }
 
-    /// <summary>Gives the tracker the frame and the time of its capture, and counts a big change.</summary>
+    /// <summary>Shows the overlay on the screen again without the words that touch a changed or a moving tile of the
+    /// last observed frame (T20). The rest of the overlay stays right: those tiles did not change. When no shown word
+    /// is old, the overlay stays as it is. When no word is left, the overlay is concealed.</summary>
+    private async Task ShowWithoutOldWordsAsync(SessionState state, AppSettings settings, CancellationToken token)
+    {
+        if (state.Shown is not { } shown)
+        {
+            return;
+        }
+
+        OcrPage words = state.Tracker.WithoutOldWords(shown.Words);
+        if (ReferenceEquals(words, shown.Words))
+        {
+            RevealIfFresh(state);
+            return;
+        }
+
+        RenderedOverlay? overlay = null;
+        if (words.WordCount > 0)
+        {
+            // The pixels of the shown frame give the same word colours as before.
+            state.Stage = OverlayStage.Render;
+            overlay = await _renderer.RenderAsync(words, shown.Pixels, settings, token);
+            token.ThrowIfCancellationRequested();
+        }
+
+        if (overlay is null || overlay.WordCount == 0)
+        {
+            HideFrame(state);
+            return;
+        }
+
+        state.Stage = OverlayStage.Show;
+        Show(state, shown.Region, overlay, words, shown.Pixels);
+    }
+
+    /// <summary>Puts a rendered overlay on the screen and remembers its words for <see cref="ShowWithoutOldWordsAsync"/>.</summary>
+    private void Show(SessionState state, PixelRect region, RenderedOverlay overlay, OcrPage words, PixelBuffer pixels)
+    {
+        _surface.Show(region, overlay.Bitmap);
+        state.Concealed = false;
+        state.Shown = new ShownFrame(region, words, pixels);
+    }
+
+    /// <summary>Gives the tracker the frame and the time of its capture, and counts a big or a small change.</summary>
     private LiveChange Observe(SessionState state, PixelBuffer pixels)
     {
         LiveChange change = state.Tracker.Observe(TileSignature.Of(pixels), _clock.Now);
@@ -378,9 +478,15 @@ internal sealed class LiveModeLoop
         {
             state.Stats.CountBigChange();
         }
+        else if (state.Tracker.LastWasSmallChange)
+        {
+            state.Stats.CountSmallChange();
+        }
 
         return change;
     }
+
+    private double SinceStartMs(SessionState state) => (_clock.Now - state.Started).TotalMilliseconds;
 
     /// <summary>The region of "monitor under the mouse" scope, fixed for the session; null in "active window" scope.</summary>
     private PixelRect? ChooseFixedRegion()
@@ -472,12 +578,21 @@ internal sealed class LiveModeLoop
         }
     }
 
-    /// <summary>Conceals the overlay and forgets the result: its pixels no longer match the screen.</summary>
+    /// <summary>Conceals the overlay and forgets the result: its pixels no longer match the screen, and the next cycle
+    /// runs OCR.</summary>
     private void Forget(SessionState state)
     {
-        Conceal(state);
-        state.Fresh = false;
+        HideFrame(state);
         state.HasResult = false;
+    }
+
+    /// <summary>Conceals the overlay until the next show: it no longer matches the screen, or it has no words. The
+    /// summary counts this as a full conceal.</summary>
+    private void HideFrame(SessionState state)
+    {
+        Conceal(state);
+        state.Shown = null;
+        state.Stats.CountHidden(SinceStartMs(state));
     }
 
     private void Conceal(SessionState state)
@@ -498,7 +613,7 @@ internal sealed class LiveModeLoop
     /// <summary>Shows the concealed overlay again when it still matches the screen (the capture fallback).</summary>
     private void RevealIfFresh(SessionState state)
     {
-        if (!state.Concealed || !state.Fresh)
+        if (!state.Concealed || state.Shown is null)
         {
             return;
         }
@@ -598,14 +713,16 @@ internal sealed class LiveModeLoop
         /// <summary>The region that <see cref="Tracker"/> follows.</summary>
         public PixelRect Region { get; set; }
 
-        /// <summary>True when OCR read a frame since the last change that counts. Then an unchanged frame needs no OCR.</summary>
+        /// <summary>True when OCR read a frame since the last change that counts, and the overlay left out no words of
+        /// a changed tile. Then an unchanged frame needs no OCR.</summary>
         public bool HasResult { get; set; }
 
         /// <summary>True when nothing of the overlay is on the screen. At the start the window is hidden.</summary>
         public bool Concealed { get; set; } = true;
 
-        /// <summary>True when the overlay pixels belong to the current result, so they match the screen.</summary>
-        public bool Fresh { get; set; }
+        /// <summary>The overlay that matches the screen (it can be concealed for a capture), or null when its pixels no
+        /// longer match the screen.</summary>
+        public ShownFrame? Shown { get; set; }
 
         /// <summary>The stage that runs now, for the error message.</summary>
         public OverlayStage Stage { get; set; } = OverlayStage.Capture;
@@ -620,4 +737,11 @@ internal sealed class LiveModeLoop
 
         public bool CaptureFailureNotified { get; set; }
     }
+
+    /// <summary>The overlay on the screen: its region, its words and the frame pixels of its render. After a small
+    /// change, the loop renders these words again without the old ones (T20).</summary>
+    /// <param name="Region">The screen region of the overlay.</param>
+    /// <param name="Words">The words of the overlay, in frame pixels.</param>
+    /// <param name="Pixels">The captured frame that the overlay was rendered on (it gives the word colours).</param>
+    private sealed record ShownFrame(PixelRect Region, OcrPage Words, PixelBuffer Pixels);
 }

@@ -9,7 +9,10 @@ public enum LiveChange
     /// <summary>The overlay still matches the screen: nothing changed, or only blinking or animated tiles.</summary>
     Unchanged,
 
-    /// <summary>The text changed: the overlay no longer matches the screen. Hide it and read the frame again.</summary>
+    /// <summary>The text changed: the overlay no longer matches the screen. After a big change, hide it and read the
+    /// frame again. After a small change (<see cref="LiveChangeTracker.LastWasSmallChange"/>), only the words on the
+    /// changed tiles are old (<see cref="LiveChangeTracker.WithoutOldWords"/>): show the overlay without them, and read
+    /// the frame again.</summary>
     Changed,
 
     /// <summary>An animated tile is still again. The overlay still matches the screen, but it left out the words of
@@ -20,8 +23,8 @@ public enum LiveChange
     /// <summary>A tile started to move: it changed again and again, so it is animated now (a video, a log, a
     /// countdown). From now on its changes do not count, and its words are left out
     /// (<see cref="LiveChangeTracker.WithoutMovingWords"/>). An overlay that shows now can have old words on that
-    /// tile: hide it and read the frame again. An OCR result of the frame before is still good without the words
-    /// of the moving tiles.</summary>
+    /// tile: show it without them (<see cref="LiveChangeTracker.WithoutOldWords"/>) and read the frame again. An OCR
+    /// result of the frame before is still good without the words of the moving tiles.</summary>
     Moving,
 }
 
@@ -51,6 +54,9 @@ public enum LiveChange
 /// tiles. Animated tiles, and tiles that become animated in this frame, do not count here: a big area that keeps
 /// changing (a log, a feed, a large animation) becomes animated, and the rest of the page stays readable. The
 /// tracker keeps all tile histories in a big change.</description></item>
+/// <item><description>Small change (T20): <see cref="LiveChange.Changed"/> without a big change
+/// (<see cref="LastWasSmallChange"/>). Only the words on <see cref="ChangedTiles"/> are old;
+/// <see cref="WithoutOldWords"/> leaves them out.</description></item>
 /// </list>
 /// <para>"In a row": an unchanged frame that comes less than <see cref="QuickLook"/> after the frame before it does
 /// not end a row of changes. Live mode captures again right after OCR, and such a short look tells little.</para>
@@ -88,16 +94,30 @@ public sealed class LiveChangeTracker
     private TileSignature? _last;
     private TimeSpan _lastTime;
     private TileState[] _tiles = [];
+
+    /// <summary>Per tile: true when its change counted in the last <see cref="Observe"/>.</summary>
+    private bool[] _changed = [];
     private readonly List<PixelRect> _movingTiles = [];
+    private readonly List<PixelRect> _changedTiles = [];
 
     /// <summary>The tiles that are animated after the last <see cref="Observe"/>, in frame pixels.</summary>
     public IReadOnlyList<PixelRect> MovingTiles => _movingTiles;
+
+    /// <summary>The tiles whose change counted in the last <see cref="Observe"/> (the tile result was
+    /// <see cref="LiveChange.Changed"/>), in frame pixels. After the first frame, or a frame of another size: every
+    /// tile. Blinking tiles in a known state and animated tiles are not in it.</summary>
+    public IReadOnlyList<PixelRect> ChangedTiles => _changedTiles;
 
     /// <summary>The number of tiles of the last frame (0 before the first frame and after <see cref="Reset"/>).</summary>
     public int TileCount => _tiles.Length;
 
     /// <summary>True when the last <see cref="Observe"/> found a big change (see the remarks).</summary>
     public bool LastWasBigChange { get; private set; }
+
+    /// <summary>True when the last <see cref="Observe"/> gave <see cref="LiveChange.Changed"/> for a small change: not a
+    /// big change, not the first frame and not a frame of another size. Then only the words on
+    /// <see cref="ChangedTiles"/> are old, and live mode keeps the rest of the overlay on the screen (T20).</summary>
+    public bool LastWasSmallChange { get; private set; }
 
     /// <summary>Compares <paramref name="frame"/> with the frame of the last call, and remembers it.</summary>
     /// <param name="frame">The tile signature of the new frame.</param>
@@ -107,6 +127,7 @@ public sealed class LiveChangeTracker
     {
         ArgumentNullException.ThrowIfNull(frame);
         LastWasBigChange = false;
+        LastWasSmallChange = false;
         if (_last is null || !_last.SameSize(frame))
         {
             Begin(frame, time);
@@ -125,12 +146,19 @@ public sealed class LiveChangeTracker
         bool moving = false;
         bool settled = false;
         _movingTiles.Clear();
+        _changedTiles.Clear();
         for (int index = 0; index < _tiles.Length; index++)
         {
             LiveChange tile = _tiles[index].Update(hashes[index], time, big, quickLook);
+            _changed[index] = tile == LiveChange.Changed;
             changed |= tile == LiveChange.Changed;
             moving |= tile == LiveChange.Moving;
             settled |= tile == LiveChange.Settled;
+            if (_changed[index])
+            {
+                _changedTiles.Add(frame.TileBounds(index));
+            }
+
             if (_tiles[index].Animated)
             {
                 _movingTiles.Add(frame.TileBounds(index));
@@ -140,6 +168,7 @@ public sealed class LiveChangeTracker
         _last = frame;
         _lastTime = time;
         LastWasBigChange = big;
+        LastWasSmallChange = changed && !big;
         if (big || changed)
         {
             return LiveChange.Changed;
@@ -154,40 +183,61 @@ public sealed class LiveChangeTracker
     {
         _last = null;
         _tiles = [];
+        _changed = [];
         _movingTiles.Clear();
+        _changedTiles.Clear();
         LastWasBigChange = false;
+        LastWasSmallChange = false;
     }
 
     /// <summary>Returns <paramref name="page"/> without the words that touch an animated tile (<see cref="MovingTiles"/>):
     /// their pixels change in each frame, so a redrawn word there would cover the moving content. Lines without
-    /// words are left out. Without animated tiles, it returns <paramref name="page"/> itself.</summary>
+    /// words are left out. When no word touches an animated tile, it returns <paramref name="page"/> itself.</summary>
     /// <param name="page">The OCR result of the last observed frame, in frame pixels.</param>
-    public OcrPage WithoutMovingWords(OcrPage page)
+    public OcrPage WithoutMovingWords(OcrPage page) => Without(page, changedToo: false);
+
+    /// <summary>Returns <paramref name="page"/> without its old words: the words that touch a tile of
+    /// <see cref="ChangedTiles"/> or an animated tile (<see cref="MovingTiles"/>). Lines without words are left out.
+    /// When no word is old, it returns <paramref name="page"/> itself.</summary>
+    /// <remarks>Live mode (T20): after a small change, the overlay of the frame before is still right on each tile
+    /// that did not change. It shows again without the words on the changed tiles, so the user sees no flash.</remarks>
+    /// <param name="page">Words of the frame before the last observed frame (an OCR result or the shown overlay), in
+    /// frame pixels.</param>
+    public OcrPage WithoutOldWords(OcrPage page) => Without(page, changedToo: true);
+
+    /// <summary>Leaves out the words that touch an animated tile and, when <paramref name="changedToo"/> is true, the
+    /// words that touch a tile of <see cref="ChangedTiles"/>.</summary>
+    private OcrPage Without(OcrPage page, bool changedToo)
     {
         ArgumentNullException.ThrowIfNull(page);
-        if (_movingTiles.Count == 0 || _last is null)
+        if (_last is null || (_movingTiles.Count == 0 && (!changedToo || _changedTiles.Count == 0)))
         {
             return page;
         }
 
-        var lines = new List<OcrLineBox>(page.Lines.Count);
-        foreach (OcrLineBox line in page.Lines)
+        // Made at the first line that loses a word, so a page without old words comes back as it is.
+        List<OcrLineBox>? lines = null;
+        for (int index = 0; index < page.Lines.Count; index++)
         {
-            OcrWordBox[] words = line.Words.Where(word => !TouchesMovingTile(word.Bounds)).ToArray();
+            OcrLineBox line = page.Lines[index];
+            OcrWordBox[] words = line.Words.Where(word => !TouchesOldTile(word.Bounds, changedToo)).ToArray();
             if (words.Length == line.Words.Count)
             {
-                lines.Add(line);
+                lines?.Add(line);
+                continue;
             }
-            else if (words.Length > 0)
+
+            lines ??= new List<OcrLineBox>(page.Lines.Take(index));
+            if (words.Length > 0)
             {
                 lines.Add(new OcrLineBox(words));
             }
         }
 
-        return page with { Lines = lines };
+        return lines is null ? page : page with { Lines = lines };
     }
 
-    private bool TouchesMovingTile(PixelRect box)
+    private bool TouchesOldTile(PixelRect box, bool changedToo)
     {
         TileSignature frame = _last!;
         PixelRect inside = box.Intersect(new PixelRect(0, 0, frame.Width, frame.Height));
@@ -200,7 +250,8 @@ public sealed class LiveChangeTracker
         {
             for (int column = inside.X / TileSignature.TileSize; column <= (inside.Right - 1) / TileSignature.TileSize; column++)
             {
-                if (_tiles[(row * frame.Columns) + column].Animated)
+                int index = (row * frame.Columns) + column;
+                if (_tiles[index].Animated || (changedToo && _changed[index]))
                 {
                     return true;
                 }
@@ -215,9 +266,15 @@ public sealed class LiveChangeTracker
     {
         ReadOnlySpan<ulong> hashes = frame.Hashes;
         _tiles = new TileState[hashes.Length];
+        _changed = new bool[hashes.Length];
+        _changedTiles.Clear();
         for (int index = 0; index < _tiles.Length; index++)
         {
             _tiles[index] = new TileState(hashes[index]);
+
+            // Every tile is new: no word of an overlay of another frame is right.
+            _changed[index] = true;
+            _changedTiles.Add(frame.TileBounds(index));
         }
 
         _movingTiles.Clear();

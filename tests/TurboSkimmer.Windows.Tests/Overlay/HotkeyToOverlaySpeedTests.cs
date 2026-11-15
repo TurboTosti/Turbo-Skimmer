@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Geometry;
+using TurboSkimmer.Imaging;
 using TurboSkimmer.Ocr;
 using TurboSkimmer.Overlay;
 using TurboSkimmer.Settings;
@@ -225,6 +227,124 @@ public sealed class HotkeyToOverlaySpeedTests(ITestOutputHelper output)
 
         meter.Dispose();
         return new FirstFrameMeasurement(runs, paths.Length + 2, meter.LongestPauseMs, notifier.Messages, log.Entries);
+    }
+
+    /// <summary>T20 with the real loop, clock, OCR and render thread: the dense 2560x1440 page with a countdown (6 of
+    /// 920 tiles) that changes once per second. The first live frame stays on the screen: the summary gives the same
+    /// time for the first frame and the first stable frame. After each change, the overlay shows again soon.</summary>
+    [Fact]
+    public void LiveMode_Dense1440pPageWithACountdown_TheFirstFrameStaysAndEachChangeShowsSoon()
+    {
+        SyntheticPageResult page = StaRunner.Run(() =>
+            SyntheticPage.Render(new SyntheticPageOptions(2560, 1440) { FontSizePx = 16, LineSpacing = 1.4, Seed = 3 }));
+
+        CountdownMeasurement result = DispatcherThread.Run(() => MeasureCountdownAsync(page));
+
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Live mode, dense 2560x1440 page at 16 px with a countdown that changes each second: first frame after {result.FirstFrameMs:F0} ms; " +
+            $"from the capture that saw a change to the next show: {string.Join(", ", result.ChangeToShowMs.Select(ms => ms.ToString("F0", CultureInfo.InvariantCulture)))} ms; " +
+            $"{result.Conceals} conceals after the first show"));
+        foreach ((string message, _) in result.LogEntries)
+        {
+            output.WriteLine(message);
+        }
+
+        Assert.Empty(result.Messages);
+        (string summary, Exception? error) = Assert.Single(result.LogEntries);
+        Assert.Null(error);
+        Match times = Regex.Match(summary, @"first frame after (\d+) ms \(the start waited \d+ ms\), first stable frame after (\d+) ms, 0 results dropped");
+        Assert.True(times.Success, summary);
+        Assert.Equal(times.Groups[1].Value, times.Groups[2].Value);
+        Assert.True(int.Parse(times.Groups[2].Value, CultureInfo.InvariantCulture) < SelfTest.MaxPipelineMs, summary);
+        Assert.Equal(0, result.Conceals);
+        Assert.NotEmpty(result.ChangeToShowMs);
+        Assert.All(result.ChangeToShowMs, ms => Assert.True(ms < SelfTest.MaxPipelineMs, $"The overlay showed {ms:F0} ms after the capture that saw a change."));
+    }
+
+    private static async Task<CountdownMeasurement> MeasureCountdownAsync(SyntheticPageResult page)
+    {
+        var log = new FakeLog();
+        var notifier = new FakeNotifier();
+        var settings = new AppSettings { LiveMode = true };
+        var ocr = new OcrService();
+        using var renderThread = new OverlayRenderThread();
+        using var window = new OverlayWindow(line => log.Write(line));
+        var countdownBlock = new PixelRect(1200, 690, 100, 24);
+        var watch = new Stopwatch();
+        var captures = new List<(double Ms, int State)>();
+        (int State, PixelBuffer Pixels)? frame = null;
+        var screen = new FakeScreen
+        {
+            Monitor = Offscreen,
+            Pixels = _ =>
+            {
+                int state = 1 + (int)(watch.ElapsedMilliseconds / 1000);
+                if (frame?.State != state)
+                {
+                    frame = (state, TestFrames.WithBlock(page.Pixels, countdownBlock, state));
+                }
+
+                captures.Add((watch.Elapsed.TotalMilliseconds, state));
+                return frame.Value.Pixels;
+            },
+        };
+        var surface = new RecordingSurface(new HiddenSurface(window), watch);
+        await Task.Run(() => ocr.WarmUpAsync(settings.OcrLanguage));
+        await renderThread.WarmUpAsync(settings.FontFamily);
+
+        var controller = new OverlayController(() => settings, screen, new OcrRecognizer(ocr), renderThread,
+            surface, new FakeWatcher(), notifier, log);
+        double? firstFrameMs = null;
+        controller.OverlayShown += (_, _) => firstFrameMs ??= watch.Elapsed.TotalMilliseconds;
+        watch.Start();
+        controller.StartLive();
+        await Task.Delay(4500);
+        controller.Toggle();
+        await controller.Live.LoopTask;
+
+        // For each capture that saw a new countdown state: the time to the next show.
+        var changeToShow = new List<double>();
+        for (int index = 1; index < captures.Count; index++)
+        {
+            if (captures[index].State != captures[index - 1].State
+                && surface.ShowsMs.FirstOrDefault(ms => ms >= captures[index].Ms, double.NaN) is var shownMs && !double.IsNaN(shownMs))
+            {
+                changeToShow.Add(shownMs - captures[index].Ms);
+            }
+        }
+
+        int conceals = surface.ConcealsMs.Count(ms => ms > (firstFrameMs ?? double.MaxValue));
+        return new CountdownMeasurement(firstFrameMs ?? double.NaN, changeToShow, conceals, notifier.Messages, log.Entries);
+    }
+
+    private sealed record CountdownMeasurement(
+        double FirstFrameMs, List<double> ChangeToShowMs, int Conceals,
+        List<(string Text, NoticeKind Kind)> Messages, List<(string Message, Exception? Error)> LogEntries);
+
+    /// <summary>A surface that records the time of each show and each conceal.</summary>
+    private sealed class RecordingSurface(IOverlaySurface inner, Stopwatch watch) : IOverlaySurface
+    {
+        public List<double> ShowsMs { get; } = [];
+
+        public List<double> ConcealsMs { get; } = [];
+
+        public bool IsExcludedFromCapture => inner.IsExcludedFromCapture;
+
+        public void Show(PixelRect screenRect, BitmapSource bitmap)
+        {
+            inner.Show(screenRect, bitmap);
+            ShowsMs.Add(watch.Elapsed.TotalMilliseconds);
+        }
+
+        public void Hide() => inner.Hide();
+
+        public void Conceal()
+        {
+            inner.Conceal();
+            ConcealsMs.Add(watch.Elapsed.TotalMilliseconds);
+        }
+
+        public void Reveal() => inner.Reveal();
     }
 
     private sealed record FirstFrameMeasurement(

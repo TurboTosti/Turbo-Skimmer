@@ -10,8 +10,9 @@ public sealed class LiveSessionStatsTests
     private static readonly PixelRect Monitor = new(-1920, 0, 2560, 1440);
 
     private const string FullLine =
-        "Live mode summary: 42 s, 5 cycles, 2 frames shown (last 12 words), first frame after 612 ms (the start waited 31 ms), 1 results dropped, " +
-        "1 empty results, OCR 2 times (average 551 ms); cycles: 2 changed, 1 unchanged, 1 settled, 1 moving; 3 big changes; " +
+        "Live mode summary: 42 s, 5 cycles, 2 frames shown (last 12 words), first frame after 612 ms (the start waited 31 ms), " +
+        "first stable frame after 612 ms, 1 results dropped, 1 empty results, OCR 2 times (average 551 ms); " +
+        "cycles: 2 changed, 1 unchanged, 1 settled, 1 moving; 3 big changes, 2 small changes; " +
         "1 failed captures; 13% of 920 tiles moving at the end (region 2560x1440); the user stopped it.";
 
     [Fact]
@@ -35,6 +36,7 @@ public sealed class LiveSessionStatsTests
         Assert.Equal(1, stats.Settled);
         Assert.Equal(1, stats.Moving);
         Assert.Equal(3, stats.BigChanges);
+        Assert.Equal(2, stats.SmallChanges);
         Assert.Equal(2, stats.OcrRuns);
         Assert.Equal(1, stats.Dropped);
         Assert.Equal(1, stats.Empty);
@@ -58,6 +60,74 @@ public sealed class LiveSessionStatsTests
         Assert.Contains("first frame after 0 ms (the start waited 0 ms)", stats.Summary(TimeSpan.Zero, Monitor, 1, 0, "end"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void FirstStableFrameMs_FramesConcealedWithinOneSecond_AreNotStable()
+    {
+        // Show, conceal, show (before T20 on a page with a countdown): only the last frame stays.
+        var stats = new LiveSessionStats();
+        stats.CountShown(10, 550);
+        stats.CountHidden(1050);
+        stats.CountShown(10, 1600);
+        stats.CountHidden(2100);
+        stats.CountShown(10, 3700);
+
+        Assert.Null(stats.FirstStableFrameMs(4699));
+        Assert.Equal(3700, stats.FirstStableFrameMs(4700));
+        Assert.Contains("first frame after 550 ms (the start waited 0 ms), first stable frame after 3700 ms, ",
+            stats.Summary(TimeSpan.FromSeconds(5), Monitor, 1, 0, "end"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FirstStableFrameMs_NewShowsWithoutAConceal_KeepTheTimeOfTheFirstShow()
+    {
+        // T20: a small change shows the overlay again without some words; the overlay never goes.
+        var stats = new LiveSessionStats();
+        stats.CountShown(10, 550);
+        stats.CountShown(9, 1050);
+        stats.CountShown(10, 1600);
+
+        Assert.Equal(550, stats.FirstStableFrameMs(1550));
+        Assert.Equal(3, stats.FramesShown);
+    }
+
+    [Fact]
+    public void FirstStableFrameMs_ConcealedAfterOneSecond_StaysTheFirstStableFrame()
+    {
+        var stats = new LiveSessionStats();
+        stats.CountShown(10, 100);
+        stats.CountHidden(1100);
+        stats.CountShown(10, 2000);
+        stats.CountHidden(3500);
+
+        Assert.Equal(100, stats.FirstStableFrameMs(1100));
+        Assert.Equal(100, stats.FirstStableFrameMs(9000));
+    }
+
+    [Fact]
+    public void CountHidden_WithoutAShownFrame_ChangesNothing()
+    {
+        var stats = new LiveSessionStats();
+        stats.CountHidden(500);
+        stats.CountShown(10, 600);
+        stats.CountHidden(700);
+        stats.CountHidden(5000);
+
+        Assert.Null(stats.FirstStableFrameMs(10_000));
+    }
+
+    [Theory]
+    [InlineData(1199, "no stable frame")]
+    [InlineData(1200, "first stable frame after 200 ms")]
+    public void Summary_FrameStillShownAtTheStop_IsStableAfterOneSecond(double stopMs, string expected)
+    {
+        var stats = new LiveSessionStats();
+        stats.CountShown(10, 200);
+
+        string line = stats.Summary(TimeSpan.FromMilliseconds(stopMs), Monitor, 1, 0, "end");
+
+        Assert.Contains($"(the start waited 0 ms), {expected}, 0 results dropped", line, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(-5, "the start waited 0 ms")]
     [InlineData(149.5, "the start waited 150 ms")]
@@ -76,9 +146,9 @@ public sealed class LiveSessionStatsTests
         string line = new LiveSessionStats().Summary(TimeSpan.Zero, default, 0, 0, "it stopped after an error at the Capture stage");
 
         Assert.Equal(
-            "Live mode summary: 0 s, 0 cycles, 0 frames shown (last 0 words), no frame shown (the start waited 0 ms), 0 results dropped, " +
-            "0 empty results, OCR 0 times; cycles: 0 changed, 0 unchanged, 0 settled, 0 moving; 0 big changes; 0 failed captures; " +
-            "0% of 0 tiles moving at the end (region 0x0); it stopped after an error at the Capture stage.",
+            "Live mode summary: 0 s, 0 cycles, 0 frames shown (last 0 words), no frame shown (the start waited 0 ms), no stable frame, " +
+            "0 results dropped, 0 empty results, OCR 0 times; cycles: 0 changed, 0 unchanged, 0 settled, 0 moving; 0 big changes, " +
+            "0 small changes; 0 failed captures; 0% of 0 tiles moving at the end (region 0x0); it stopped after an error at the Capture stage.",
             line);
     }
 
@@ -170,6 +240,8 @@ public sealed class LiveSessionStatsTests
         stats.CountBigChange();
         stats.CountBigChange();
         stats.CountBigChange();
+        stats.CountSmallChange();
+        stats.CountSmallChange();
         stats.CountOcr(500);
         stats.CountOcr(601);
         stats.CountDropped();

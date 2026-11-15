@@ -39,7 +39,7 @@ Turbo Skimmer uses no network and never saves a screenshot.
 
 ## Install and start
 
-1. Download the zip file `TurboSkimmer-0.2.1-win-x64.zip` (version 0.2.1).
+1. Download the zip file `TurboSkimmer-0.2.2-win-x64.zip` (version 0.2.2).
 2. Right-click the zip file and click **Extract All**. Choose a folder that you keep, for example a new
    folder `Turbo Skimmer` in your Documents folder.
 3. Open that folder and double-click `TurboSkimmer.exe`.
@@ -122,9 +122,9 @@ on until you turn it off, also when you restart Turbo Skimmer.
 - To turn live mode off, press **Ctrl+Alt+Shift+B** again, or click **Live mode** in the tray menu again. The
   bold text closes, and **Ctrl+Alt+B** shows one still picture again, as described above.
 
-While live mode is on, the tray icon tooltip shows "Turbo Skimmer – live mode on", and **Live mode** in the
-tray menu has a check mark. When Turbo Skimmer starts with live mode on, the bold text does not appear by
-itself: press **Ctrl+Alt+B**.
+While live mode is on, the tray icon tooltip shows "Turbo Skimmer – live mode on" (unless the hotkey is in
+use: then it shows "Turbo Skimmer – hotkey in use"), and **Live mode** in the tray menu has a check mark.
+When Turbo Skimmer starts with live mode on, the bold text does not appear by itself: press **Ctrl+Alt+B**.
 
 Live mode reads the monitor under the mouse pointer at the moment it starts (or only the active window, see
 **What to read** in the settings). When you turn it on in the tray menu, the mouse pointer is on the monitor
@@ -302,8 +302,8 @@ If the page has still text and live mode still shows no bold text, or the bold t
 
 1. Start live mode on that page. Wait about 10 seconds, then press **Esc** to stop live mode.
 2. Press Win+R, type `notepad %AppData%\TurboSkimmer\errors.log` and press Enter.
-3. Find the last line that starts with `Live mode summary:`. Copy this line and send it with your problem
-   report.
+3. Find the last line that has `Live mode summary:` after the date and time. Copy this line and send it with
+   your problem report.
 
 Each time live mode stops, it writes one such line. The line tells how often live mode read the screen, how
 often the screen changed, how often live mode showed the bold text, and how long the first bold text took to
@@ -364,7 +364,7 @@ The script runs the tests, publishes one self-contained `TurboSkimmer.exe`, runs
 `--self-test`, and makes `release-artifacts\TurboSkimmer-<version>-win-x64.zip` (`TurboSkimmer.exe` and this
 README). It also writes the self-test report `release-artifacts\TurboSkimmer-<version>-self-test.txt`. The
 first run needs the internet, to download the Windows runtime packages. The version is in
-`Directory.Build.props` (now 0.2.1, so the zip is `TurboSkimmer-0.2.1-win-x64.zip`).
+`Directory.Build.props` (now 0.2.2, so the zip is `TurboSkimmer-0.2.2-win-x64.zip`).
 
 Run from source: `dotnet run --project src/TurboSkimmer.App`.
 

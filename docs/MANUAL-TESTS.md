@@ -6,7 +6,7 @@ what you should see.
 
 ## T1 Check setup and solution scaffold
 - T1: Run `bash scripts/ci/check.sh` in Git Bash. It ends with `==> Check passed`. You find `TurboSkimmer.exe` in `src\TurboSkimmer.App\bin\Release\net10.0-windows10.0.19041.0\`.
-- T1: Run `TurboSkimmer.exe --version` in a command prompt. You see `0.1.0`. The command prompt does not wait for the app, so `0.1.0` can appear after the next prompt line.
+- T1: Run `TurboSkimmer.exe --version` in a command prompt. You see the current version (for example `0.2.0`). The command prompt does not wait for the app, so the version can appear after the next prompt line.
 - T1: Start `TurboSkimmer.exe` without arguments. A tray icon (the standard application icon) appears in the notification area. Its tooltip is "Turbo Skimmer". No window opens.
 - T1: While it runs, start `TurboSkimmer.exe` a second time. No second tray icon appears, and Task Manager shows only one `TurboSkimmer.exe`.
 - T1: Right-click the tray icon. A menu with one item, Exit, opens. Click Exit. The icon disappears and `TurboSkimmer.exe` is no longer in Task Manager.
@@ -106,10 +106,10 @@ what you should see.
 - T11: With dim enabled, press the hotkey on a blank page without text. The page does not get darker.
 
 ## T12 Release package and README
-- T12: In a command prompt in the repository folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`. After about 3 minutes, it ends with `==> Release package done` and shows the zip path and size (about 90 MB). `release-artifacts\` has `TurboSkimmer-0.1.0-win-x64.zip` and `TurboSkimmer-0.1.0-self-test.txt`. The report ends with `Result: PASS`.
+- T12: In a command prompt in the repository folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`. After about 3 minutes, it ends with `==> Release package done` and shows the zip path and size (about 90 MB). `release-artifacts\` has `TurboSkimmer-<version>-win-x64.zip` and `TurboSkimmer-<version>-self-test.txt`, with the current version (for example `0.2.0`). The report ends with `Result: PASS`.
 - T12: Download the zip from the Builds tab. Right-click it, click Extract All, and extract it into a new folder. The folder has only `TurboSkimmer.exe` and `README.md`.
 - T12: Use a PC without the .NET runtime, or a clean Windows user account. (Check: in a command prompt, `dotnet --list-runtimes` is not recognized, or it shows no `Microsoft.WindowsDesktop.App 10`.) Double-click `TurboSkimmer.exe`. If Windows shows "Windows protected your PC", click More info, then Run anyway. Within a few seconds, the indigo B icon appears in the tray. No error about a missing .NET runtime appears. The tooltip is "Turbo Skimmer – Ctrl+Alt+B".
-- T12: Open a command prompt in that folder (type `cmd` in the File Explorer address bar). Run `TurboSkimmer.exe --version`. You see `0.1.0` (it can appear after the next prompt line).
+- T12: Open a command prompt in that folder (type `cmd` in the File Explorer address bar). Run `TurboSkimmer.exe --version`. You see the current version, for example `0.2.0` (it can appear after the next prompt line).
 - T12: Open `README.md` from the folder in Notepad. The text is easy to read. Do the steps of "How to use it", "Change the hotkey" and "Uninstall" (the easy way). Each step works as the README says. After `TurboSkimmer.exe --uninstall`, the folder `%AppData%\TurboSkimmer` is gone.
 
 ## T13 Live mode: small moving areas

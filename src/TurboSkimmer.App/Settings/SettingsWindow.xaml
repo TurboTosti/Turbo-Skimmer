@@ -33,6 +33,8 @@
                          GotKeyboardFocus="OnHotkeyFocus" LostKeyboardFocus="OnHotkeyBlur"/>
                 <TextBlock Text="Choose a different combination to turn repeated reading on or off."/>
                 <TextBlock x:Name="LiveError" Style="{StaticResource Error}"/>
+                <CheckBox x:Name="LiveMode" Content="Li_ve mode (keep the bold text up to date)" Margin="0,10,0,0"/>
+                <TextBlock Text="When this is on, the hotkey starts live mode: the bold text stays up to date while you scroll and read. Esc closes it, and live mode stays on for the next time. The live mode hotkey also turns this on or off."/>
                 <Label Content="_Bold ratio" Target="{Binding ElementName=Ratio}"/>
                 <TextBlock Text="Choose how much of each longer word appears in bold."/>
                 <DockPanel>

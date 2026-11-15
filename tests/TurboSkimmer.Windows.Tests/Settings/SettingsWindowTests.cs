@@ -180,6 +180,59 @@ public sealed class SettingsWindowTests
         });
     }
 
+    [Fact]
+    public void LiveModeCheckBox_LoadSaveDefaultsAndCancel_HandleTheSwitch()
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            var log = new FakeLog();
+            var store = new SettingsStore(folder.Combine("settings.json"));
+            store.Save(new AppSettings { LiveMode = true });
+            var settings = new SettingsService(store, log);
+            settings.Load();
+            using var hotkeys = new HotkeyService();
+            // The real save workflow, without hotkey registration or registry changes.
+            var editor = new SettingsEditor(settings,
+                (main, live) => new(new(main, HotkeyStatus.Ok, 0), new(live, HotkeyStatus.Ok, 0)),
+                () => { }, _ => { }, log);
+            var window = new SettingsWindow(settings, editor, hotkeys, log, []);
+            try
+            {
+                var liveMode = (CheckBox)window.FindName("LiveMode");
+                var footer = (StackPanel)((Grid)window.Content).Children[1];
+                var buttons = (WrapPanel)footer.Children[1];
+                Assert.Equal("Li_ve mode (keep the bold text up to date)", liveMode.Content);
+                Assert.True(liveMode.IsChecked);
+
+                // Save: the switch goes off in the file and in memory.
+                liveMode.IsChecked = false;
+                ((Button)buttons.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(store.Load().Settings.LiveMode);
+                Assert.False(settings.Current.LiveMode);
+
+                // Restore defaults: unchecked (the default), nothing saved yet.
+                window = new SettingsWindow(settings, editor, hotkeys, log, []);
+                liveMode = (CheckBox)window.FindName("LiveMode");
+                liveMode.IsChecked = true;
+                Assert.True(window.ReadDraft().LiveMode);
+                footer = (StackPanel)((Grid)window.Content).Children[1];
+                buttons = (WrapPanel)footer.Children[1];
+                ((Button)buttons.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(liveMode.IsChecked);
+
+                // Cancel: a checked box is not saved.
+                liveMode.IsChecked = true;
+                ((Button)buttons.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(store.Load().Settings.LiveMode);
+                Assert.False(settings.Current.LiveMode);
+                Assert.False(window.IsVisible);
+                Assert.Empty(hotkeys.RegisteredGestures);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     private static string BoldText(TextBlock preview) => string.Concat(preview.Inlines.OfType<Run>()
         .Where(run => run.FontWeight == FontWeights.Bold).Select(run => run.Text));
 }

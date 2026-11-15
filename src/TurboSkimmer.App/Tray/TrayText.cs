@@ -7,7 +7,7 @@ namespace TurboSkimmer.Tray;
 /// <param name="Hotkey">The overlay hotkey text, for example "Ctrl+Alt+B".</param>
 /// <param name="HotkeyInUse">True when Windows did not register the overlay hotkey (another program uses it).</param>
 /// <param name="LastOverlayMs">The time from the hotkey to the visible overlay of the last overlay, or null.</param>
-/// <param name="LiveMode">True while live mode runs (T10).</param>
+/// <param name="LiveMode">True while the live mode switch is on (T17; in T10: while live mode ran).</param>
 internal sealed record TrayState(bool Enabled, string Hotkey, bool HotkeyInUse, double? LastOverlayMs, bool LiveMode = false);
 
 /// <summary>The texts of the tray icon: the tooltip and the balloons. Pure, so tests check them without an icon.</summary>

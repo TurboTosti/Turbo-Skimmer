@@ -271,10 +271,14 @@ internal sealed class ControllerRig
         Ocr.Journal = Journal;
         Renderer.Journal = Journal;
         Surface.Journal = Journal;
-        Controller = new OverlayController(() => Settings, Screen, Ocr, Renderer, Surface, Watcher, Notifier, Log, Clock);
+        Controller = new OverlayController(() => SettingsSource?.Invoke() ?? Settings, Screen, Ocr, Renderer, Surface, Watcher, Notifier, Log, Clock);
     }
 
     public AppSettings Settings { get; set; }
+
+    /// <summary>Gives the settings instead of <see cref="Settings"/>, for example the current settings of a
+    /// SettingsService. Null: <see cref="Settings"/>.</summary>
+    public Func<AppSettings>? SettingsSource { get; set; }
 
     public FakeScreen Screen { get; } = new();
 

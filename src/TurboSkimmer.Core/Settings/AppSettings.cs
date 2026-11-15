@@ -90,6 +90,11 @@ public sealed partial record AppSettings
     /// <summary>The time between two live-mode captures in milliseconds, 250 to 2000 (R20).</summary>
     public int LiveIntervalMs { get; init; } = DefaultLiveIntervalMs;
 
+    /// <summary>The live mode switch (R28). When it is on, the overlay hotkey starts live mode instead of one still
+    /// overlay. The live-mode hotkey, the tray item and the settings window turn it on and off; closing the overlay
+    /// does not. Old settings files without it load with false.</summary>
+    public bool LiveMode { get; init; }
+
     /// <summary>
     /// Makes the settings safe to use: it clamps numbers that are out of range, and sets invalid hotkeys, two
     /// equal hotkeys, empty texts and unknown values back to their defaults. Valid hotkeys get their canonical

@@ -100,21 +100,31 @@ If Turbo Skimmer finds no text, a message tells you: "Turbo Skimmer found no tex
 
 ### Live mode: Ctrl+Alt+Shift+B
 
-Live mode keeps the bold text on the screen while you read, scroll and click.
+Live mode keeps the bold text on the screen while you read, scroll and click. Live mode is a switch: it stays
+on until you turn it off, also when you restart Turbo Skimmer.
 
-- Press **Ctrl+Alt+Shift+B** to start live mode. You can also right-click the tray icon and click
-  **Live mode**.
+- Press **Ctrl+Alt+Shift+B** to turn live mode on. You can also right-click the tray icon and click
+  **Live mode**, or turn on **Live mode** in the settings. When you turn it on with the hotkey or the tray menu,
+  the bold text appears at once, in less than a second.
+- While live mode is on, **Ctrl+Alt+B** shows the bold text in live mode. Press **Ctrl+Alt+B** again or **Esc**
+  to close the bold text. Live mode stays on, so the next **Ctrl+Alt+B** shows live bold text again.
 - Turbo Skimmer then reads the screen again two times per second. When the page moves (for example when you
   scroll), the bold text disappears at once. When the page stops, the bold text comes back on the new text:
   in about a second after a short scroll, and in about 2 seconds after a long scroll.
 - Parts of the screen that keep changing get no bold text, for example a video, an animation, a log that
-  scrolls by itself, or a clock with seconds. The rest of the page keeps its bold text.
-- Clicks, typing and window switches work as usual and do not stop live mode.
-- To stop live mode, press **Esc**, press **Ctrl+Alt+Shift+B** again, press **Ctrl+Alt+B**, or click
-  **Live mode** in the tray menu again.
+  scrolls by itself, or a clock with seconds. The rest of the page keeps its bold text. On such a page, the
+  first bold text can disappear for a moment and come back without these parts.
+- Clicks, typing and window switches work as usual and do not close the bold text.
+- To turn live mode off, press **Ctrl+Alt+Shift+B** again, or click **Live mode** in the tray menu again. The
+  bold text closes, and **Ctrl+Alt+B** shows one still picture again, as described above.
 
 While live mode is on, the tray icon tooltip shows "Turbo Skimmer – live mode on", and **Live mode** in the
-tray menu has a check mark.
+tray menu has a check mark. When Turbo Skimmer starts with live mode on, the bold text does not appear by
+itself: press **Ctrl+Alt+B**.
+
+Live mode reads the monitor under the mouse pointer at the moment it starts (or only the active window, see
+**What to read** in the settings). When you turn it on in the tray menu, the mouse pointer is on the monitor
+with the taskbar. To read another monitor, press **Esc**, point at the other monitor and press **Ctrl+Alt+B**.
 
 ### Dim the rest of the screen
 
@@ -128,7 +138,7 @@ Right-click the tray icon to open the menu:
 | Item | What it does |
 |------|--------------|
 | **Enabled** | When this has no check mark, the hotkeys do nothing. The icon turns grey. Click it again to turn Turbo Skimmer on. |
-| **Live mode** | Starts or stops live mode. |
+| **Live mode** | Turns live mode on or off (see [Live mode](#live-mode-ctrlaltshiftb)). A check mark shows that it is on. When you turn it on, the bold text appears at once. |
 | **Settings…** | Opens the settings window. A double-click on the tray icon also opens it. |
 | **Exit** | Closes Turbo Skimmer. The hotkeys stop working until you start it again. |
 
@@ -149,7 +159,8 @@ at once; you do not need to restart Turbo Skimmer. **Cancel** (or Esc) closes th
 | Setting | What it does | Default |
 |---------|--------------|---------|
 | **Hotkey** | The key combination that shows the bold words. | Ctrl+Alt+B |
-| **Live mode hotkey** | The key combination that starts and stops live mode. It must be different from the hotkey. | Ctrl+Alt+Shift+B |
+| **Live mode hotkey** | The key combination that turns live mode on and off. It must be different from the hotkey. | Ctrl+Alt+Shift+B |
+| **Live mode (keep the bold text up to date)** | When this is on, the hotkey shows the bold text in live mode: it stays up to date while you scroll and read. Esc closes it, and live mode stays on for the next time. The live mode hotkey and the tray menu also turn it on and off. | Off |
 | **Bold ratio** | How much of each word with 5 or more letters is bold, from 10% to 90%. Shorter words always get 1 bold letter (1 to 3 letters) or 2 bold letters (4 letters). The preview under the slider shows the result. | 50% |
 | **Font** | The font of the redrawn words. | Segoe UI |
 | **Fade the rest of each word** | Fades the part after each bold start toward the page background colour. Bold starts and leading punctuation keep their colour. | Off |

@@ -29,6 +29,7 @@ public sealed class SettingsStoreTests : IDisposable
         FadeRestEnabled = true,
         FadeRestStrength = 0.7,
         LiveIntervalMs = 750,
+        LiveMode = true,
     };
 
     [Fact]
@@ -83,6 +84,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Contains("\"boldRatio\": 0.65", json, StringComparison.Ordinal);
         Assert.Contains("\"fadeRestEnabled\": true", json, StringComparison.Ordinal);
         Assert.Contains("\"fadeRestStrength\": 0.7", json, StringComparison.Ordinal);
+        Assert.Contains("\"liveMode\": true", json, StringComparison.Ordinal);
         Assert.Contains("\"scope\": \"activeWindow\"", json, StringComparison.Ordinal);
         Assert.Contains("\"hotkey\": \"Ctrl+Shift+F12\"", json, StringComparison.Ordinal);
         Assert.Contains("\"version\": 1", json, StringComparison.Ordinal);
@@ -288,6 +290,33 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(0.4, result.Settings.FadeRestStrength);
         Assert.Equal(0.7, result.Settings.BoldRatio);
         Assert.True(result.Settings.DimEnabled);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void Load_OldSettingsWithoutLiveMode_LoadsWithTheSwitchOff()
+    {
+        // A settings.json of version 0.1.0 and 0.2.0 (T17 added liveMode).
+        WriteJson("""{ "version": 1, "enabled": true, "hotkey": "Ctrl+Alt+B", "liveHotkey": "Ctrl+Alt+Shift+B", "liveIntervalMs": 750 }""");
+
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+
+        Assert.False(result.Settings.LiveMode);
+        Assert.Equal(750, result.Settings.LiveIntervalMs);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SaveThenLoad_LiveMode_RoundTrips(bool liveMode)
+    {
+        new SettingsStore(SettingsPath).Save(new AppSettings { LiveMode = liveMode });
+
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+
+        Assert.Equal(liveMode, result.Settings.LiveMode);
+        Assert.Contains($"\"liveMode\": {(liveMode ? "true" : "false")}", File.ReadAllText(SettingsPath), StringComparison.Ordinal);
         Assert.Empty(result.Warnings);
     }
 

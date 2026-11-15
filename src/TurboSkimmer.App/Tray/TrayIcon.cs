@@ -57,7 +57,7 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
     /// <summary>Raised when the user chooses Exit in the menu.</summary>
     public event EventHandler? ExitRequested;
 
-    /// <summary>Raised when the user chooses Live mode in the menu: start live mode, or stop it when it runs.</summary>
+    /// <summary>Raised when the user chooses Live mode in the menu: turn the live mode switch on or off (T17).</summary>
     public event EventHandler? LiveModeRequested;
 
     /// <summary>The state that the icon shows now.</summary>
@@ -158,18 +158,18 @@ internal sealed class TrayIcon : IUserNotifier, IDisposable
         }
     }
 
-    /// <summary>Live mode (T10, checkable): raises <see cref="LiveModeRequested"/>. The app starts or stops live mode;
-    /// <see cref="Update"/> sets the check mark from <see cref="TrayState.LiveMode"/>.</summary>
+    /// <summary>Live mode (T10, T17, checkable): raises <see cref="LiveModeRequested"/>. The app turns the live mode
+    /// switch on or off and saves it; <see cref="Update"/> sets the check mark from <see cref="TrayState.LiveMode"/>.</summary>
     private void AddLiveModeItem()
     {
-        _liveItem.ToolTipText = "Keeps the bold text on the screen while you scroll and read. Press Esc to stop it.";
+        _liveItem.ToolTipText = "When this is on, the hotkey starts live mode: the bold text stays up to date while you scroll and read. Esc closes it, and live mode stays on for the next time.";
         _liveItem.Click += OnLiveModeClicked;
         _menu.Items.Add(_liveItem);
     }
 
     private void OnLiveModeClicked(object? sender, EventArgs e) => LiveModeRequested?.Invoke(this, EventArgs.Empty);
 
-    /// <summary>The check mark shows whether live mode runs. When Turbo Skimmer is off, live mode cannot start.</summary>
+    /// <summary>The check mark shows the live mode switch. When Turbo Skimmer is off, the item cannot be used.</summary>
     private void UpdateLiveModeItem(TrayState state)
     {
         _liveItem.Checked = state.LiveMode;

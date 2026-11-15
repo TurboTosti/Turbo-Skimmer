@@ -336,3 +336,12 @@ text do not agree, do what the note says.
   - The "first frame after N ms" value in the summary line counts the flash. T20 adds the time to the first
     frame that stays.
   - T21: version 0.2.2 after T18, T19 and T20.
+- **T21: two text fixes (T18 review).** This note overrides "do not change older release sections". T21
+  changes these lines before it runs `package.ps1`, so the zip has the correct README:
+  - `ErrorLog.Format` writes the date and time before each message. So the summary line does not start with
+    `Live mode summary:`. In `README.md` (line 300, "Find the last line that starts with") and in the T14,
+    T16, T17, T18 and T20 sections of `docs/MANUAL-TESTS.md`, write "has `Live mode summary:` after the date
+    and time" (or the same words in the sentence).
+  - The first T18 item tells the user to write down the fade settings. After an update from 0.1.0, these
+    settings do not exist yet: they get their defaults (fade off, 40%). Add this to the T18 item, and say
+    the same in the T21 section.

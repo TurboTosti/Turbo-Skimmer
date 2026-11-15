@@ -46,6 +46,8 @@ internal partial class SettingsWindow : Window
             : string.Empty;
         _ready = true;
         LoadDraft(settings.Current);
+        settings.Changed += OnSettingsChanged;
+        Closed += (_, _) => _settings.Changed -= OnSettingsChanged;
         Closed += (_, _) => ResumeHotkeys();
         Deactivated += (_, _) => ResumeHotkeys();
         Activated += (_, _) =>
@@ -90,6 +92,15 @@ internal partial class SettingsWindow : Window
         FadeRestStrength = FadeStrength.Value,
         LiveMode = LiveMode.IsChecked == true,
     };
+
+    /// <summary>Shows a live mode switch change from the hotkey or the tray item in the checkbox (T19). Without
+    /// this, Save in a window that was open during the change writes the old value back. The last action wins:
+    /// the switch can only change to the other value, so a box that the user changed already shows it. A save of
+    /// another setting (for example "Enabled" in the tray menu) does not touch the box.</summary>
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+    {
+        if (e.Previous.LiveMode != e.Current.LiveMode) LiveMode.IsChecked = e.Current.LiveMode;
+    }
 
     private void OnHotkeyFocus(object sender, KeyboardFocusChangedEventArgs e) => _hotkeys.Suspend();
 

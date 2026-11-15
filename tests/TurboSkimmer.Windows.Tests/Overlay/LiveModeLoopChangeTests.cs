@@ -175,7 +175,8 @@ public sealed class LiveModeLoopChangeTests
             Assert.Equal(shown, rig.Surface.Shown.Count);
             Assert.False(rig.Surface.ShowsPixels);
 
-            // The tracker learns the video again on the new page.
+            // The tracker keeps the tile histories in a scroll (T14), so the video tile is still animated. The overlay
+            // comes back without the words of the video when the rest of the page is still.
             rig.Clock.AdvanceMs(500);
             rig.Clock.AdvanceMs(500);
 

@@ -452,9 +452,14 @@ public sealed class OverlayControllerTests
             Assert.False(rig.Controller.Live.IsRunning);
             Assert.False(rig.Watcher.IsWatching);
             Assert.Equal([(error.Message, NoticeKind.Warning)], rig.Notifier.Messages);
-            (string message, Exception? logged) = Assert.Single(rig.Log.Entries);
+            // The error line, then the summary of the session (T14).
+            Assert.Equal(2, rig.Log.Entries.Count);
+            (string message, Exception? logged) = rig.Log.Entries[0];
             Assert.StartsWith("Live mode failed at the Ocr stage (OcrUnavailableException", message, StringComparison.Ordinal);
             Assert.Same(error, logged);
+            Assert.StartsWith(LiveModeLoop.SummaryStart, rig.Log.Entries[1].Message, StringComparison.Ordinal);
+            Assert.EndsWith("it stopped after an error at the Ocr stage.", rig.Log.Entries[1].Message, StringComparison.Ordinal);
+            Assert.Null(rig.Log.Entries[1].Error);
         });
     }
 

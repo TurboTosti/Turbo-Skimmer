@@ -92,8 +92,10 @@ Live mode keeps the bold text on the screen while you read, scroll and click.
 - Press **Ctrl+Alt+Shift+B** to start live mode. You can also right-click the tray icon and click
   **Live mode**.
 - Turbo Skimmer then reads the screen again two times per second. When the page moves (for example when you
-  scroll), the bold text disappears at once. When the page stops, the bold text comes back on the new text
-  in about a second.
+  scroll), the bold text disappears at once. When the page stops, the bold text comes back on the new text:
+  in about a second after a short scroll, and in about 2 seconds after a long scroll.
+- Parts of the screen that keep changing get no bold text, for example a video, an animation, a log that
+  scrolls by itself, or a clock with seconds. The rest of the page keeps its bold text.
 - Clicks, typing and window switches work as usual and do not stop live mode.
 - To stop live mode, press **Esc**, press **Ctrl+Alt+Shift+B** again, press **Ctrl+Alt+B**, or click
   **Live mode** in the tray menu again.
@@ -171,7 +173,8 @@ Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an 
 - It never saves or logs the text that it reads from your screen.
 - It saves only these files, in `%AppData%\TurboSkimmer`:
   - `settings.json`: your settings;
-  - `errors.log`: technical error details (for example an error code), never text from your screen;
+  - `errors.log`: technical error details (for example an error code) and one summary line each time live
+    mode stops (only numbers and times), never text from your screen;
   - `settings.json.bad`: only if `settings.json` was damaged, a copy of the damaged file, so that your old
     values are not lost.
   - While it saves the settings, Turbo Skimmer writes a short-lived `.tmp` file next to `settings.json`.
@@ -196,8 +199,11 @@ Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an 
 - **Small or blurry text.** Very small, blurry or decorative text can be missed or read wrong.
 - **One monitor at a time.** The hotkey reads only the monitor under the mouse pointer (or only the active
   window).
-- **Live mode and videos.** Live mode does not show the overlay while a large video or animation plays (more
-  than a quarter of the capture area).
+- **Live mode and areas that change now and then.** When a part of the page changes now and then (for
+  example new lines in a log every few seconds), the bold text disappears for a moment and comes back with
+  the new text. A large area (more than a quarter of the capture area) that changes about once per second,
+  for example a large slide show, does this at each change. Areas that change faster (a video) and small
+  areas that change each second (a clock) get no bold text, and the rest of the page keeps its bold text.
 - **Live mode and small changes.** If a small area changes back and forth quickly (a tooltip shown twice, a
   Play/Pause button), live mode can show old words there until the next change. To read the screen again,
   press Ctrl+Alt+Shift+B two times (stop and start live mode).
@@ -259,6 +265,20 @@ a little longer. The tray icon tooltip shows the time of the last overlay.
 
   The report shows a "Speed" line for a page with a lot of text on a 2560x1440 screen. The total is under
   2000 ms on a normal PC. The last line is `Result: PASS`. Delete the file afterwards.
+
+### Live mode does not show the bold text
+
+Live mode leaves out the parts of the screen that keep changing (see [Live mode](#live-mode-ctrlaltshiftb)).
+If the page has still text and live mode still shows no bold text, or the bold text does not stay:
+
+1. Start live mode on that page. Wait about 10 seconds, then press **Esc** to stop live mode.
+2. Press Win+R, type `notepad %AppData%\TurboSkimmer\errors.log` and press Enter.
+3. Find the last line that starts with `Live mode summary:`. Copy this line and send it with your problem
+   report.
+
+Each time live mode stops, it writes one such line. The line tells how often live mode read the screen, how
+often the screen changed, and how often live mode showed the bold text. The line has only numbers and times.
+It never contains text from your screen.
 
 ### Other messages
 

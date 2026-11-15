@@ -94,7 +94,11 @@ public sealed class HotkeyToOverlaySpeedTests(ITestOutputHelper output)
         output.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"Live mode, dense 2560x1440 page at 16 px: first frame {result.Frames[0]}; {result.UnchangedCycles} unchanged cycles in {result.UnchangedPeriodMs:F0} ms skipped OCR; new page {result.Frames[1]}; UI thread longest pause {result.UiPauseMs:F0} ms"));
         Assert.Empty(result.Messages);
-        Assert.Empty(result.LogEntries);
+        // Only the summary of the session (T14), without an error.
+        (string summary, Exception? error) = Assert.Single(result.LogEntries);
+        output.WriteLine(summary);
+        Assert.StartsWith(LiveModeLoop.SummaryStart, summary, StringComparison.Ordinal);
+        Assert.Null(error);
         Assert.Equal(2, result.Frames.Count);
         Assert.All(result.Frames, frame => Assert.True(frame.TotalMs < SelfTest.MaxPipelineMs, $"A live frame took {frame}."));
         Assert.All(result.Frames, frame => Assert.True(frame.WordCount > 3000, $"Only {frame.WordCount} words were redrawn."));

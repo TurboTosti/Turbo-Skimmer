@@ -305,3 +305,13 @@ text do not agree, do what the note says.
   - T17: the first cycle of a live session shows its first OCR result at once, without the check capture and
     without waiting for the change tracker. Target: the same time as the normal overlay (under 1 s on 1440p).
   - T16 can release 0.2.0 before T17 is merged. T18 then releases 0.2.1 with T17.
+- **T17: live mode starts inconsistently (the user, 2026-11-15).** Sometimes the first live overlay comes
+  late or not at all. T17 finds and fixes each cause, with a LoopRig or OverlayController test per start path:
+  - the hotkey Ctrl+Alt+Shift+B, the tray item (the tray menu can still be in the first frame), and Ctrl+Alt+B
+    with the switch on;
+  - a start while the OCR call of the session before still runs (`RunAsync` waits for it);
+  - a start right after a still overlay closed, and a start while the hotkey keys are still down;
+  - the mouse on another monitor than the active window ("monitor under the mouse" is fixed at the start).
+  - In each path, the first live overlay shows within 1 s on the dense 1440p synthetic page, or the report
+    says why it cannot.
+  - Add the time to the first frame, and why a first result was dropped, to the "Live mode summary" line (T14).

@@ -345,3 +345,8 @@ text do not agree, do what the note says.
   - The first T18 item tells the user to write down the fade settings. After an update from 0.1.0, these
     settings do not exist yet: they get their defaults (fade off, 40%). Add this to the T18 item, and say
     the same in the T21 section.
+- **T21: more text fixes (T19 review).**
+  - `README.md` line 121 says that the tooltip shows "Turbo Skimmer – live mode on" while live mode is on.
+    Add "unless the hotkey is in use" (T19 shows "hotkey in use" first).
+  - `docs/MANUAL-TESTS.md`: the sections must be in task order (T18 before T19), each with one blank line
+    before its `##` heading. Remove exact duplicate lines from the merges, and keep every distinct item.

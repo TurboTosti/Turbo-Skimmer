@@ -1,0 +1,155 @@
+using System.Globalization;
+using TurboSkimmer.Geometry;
+using TurboSkimmer.Imaging;
+
+namespace TurboSkimmer.Core.Tests.Imaging;
+
+/// <summary>The counts of a live-mode session and its summary line (T14).</summary>
+public sealed class LiveSessionStatsTests
+{
+    private static readonly PixelRect Monitor = new(-1920, 0, 2560, 1440);
+
+    private const string FullLine =
+        "Live mode summary: 42 s, 5 cycles, 2 frames shown (last 12 words), 1 results dropped, 1 empty results, " +
+        "OCR 2 times (average 551 ms); cycles: 2 changed, 1 unchanged, 1 settled, 1 moving; 3 big changes; " +
+        "1 failed captures; 13% of 920 tiles moving at the end (region 2560x1440); the user stopped it.";
+
+    [Fact]
+    public void Summary_AfterEachKindOfCount_GivesTheExactLine()
+    {
+        LiveSessionStats stats = CountedSession();
+
+        string line = stats.Summary(TimeSpan.FromSeconds(41.6), Monitor, 920, 115, "the user stopped it");
+
+        Assert.Equal(FullLine, line);
+    }
+
+    [Fact]
+    public void Counts_AfterEachKindOfCount_HoldTheNumbers()
+    {
+        LiveSessionStats stats = CountedSession();
+
+        Assert.Equal(5, stats.Cycles);
+        Assert.Equal(2, stats.Changed);
+        Assert.Equal(1, stats.Unchanged);
+        Assert.Equal(1, stats.Settled);
+        Assert.Equal(1, stats.Moving);
+        Assert.Equal(3, stats.BigChanges);
+        Assert.Equal(2, stats.OcrRuns);
+        Assert.Equal(1, stats.Dropped);
+        Assert.Equal(1, stats.Empty);
+        Assert.Equal(2, stats.FramesShown);
+        Assert.Equal(12, stats.LastWords);
+        Assert.Equal(1, stats.FailedCaptures);
+    }
+
+    [Fact]
+    public void Summary_NewSession_GivesZeroCountsAndOcrZeroTimes()
+    {
+        string line = new LiveSessionStats().Summary(TimeSpan.Zero, default, 0, 0, "it stopped after an error at the Capture stage");
+
+        Assert.Equal(
+            "Live mode summary: 0 s, 0 cycles, 0 frames shown (last 0 words), 0 results dropped, 0 empty results, " +
+            "OCR 0 times; cycles: 0 changed, 0 unchanged, 0 settled, 0 moving; 0 big changes; 0 failed captures; " +
+            "0% of 0 tiles moving at the end (region 0x0); it stopped after an error at the Capture stage.",
+            line);
+    }
+
+    [Theory]
+    [InlineData(0.5, "1 s")]
+    [InlineData(1.49, "1 s")]
+    [InlineData(2.5, "3 s")]
+    [InlineData(-3, "0 s")]
+    public void Summary_Duration_RoundsHalfAwayFromZeroAndNeverGoesBelowZero(double seconds, string expected)
+    {
+        string line = new LiveSessionStats().Summary(TimeSpan.FromSeconds(seconds), Monitor, 10, 0, "end");
+
+        Assert.StartsWith($"Live mode summary: {expected}, ", line, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, 8, "13% of 8 tiles")]
+    [InlineData(0, 8, "0% of 8 tiles")]
+    [InlineData(8, 8, "100% of 8 tiles")]
+    [InlineData(3, 0, "0% of 0 tiles")]
+    public void Summary_MovingTiles_GivesTheRoundedShare(int moving, int tiles, string expected)
+    {
+        string line = new LiveSessionStats().Summary(TimeSpan.Zero, Monitor, tiles, moving, "end");
+
+        Assert.Contains($"; {expected} moving at the end", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CountOcr_NegativeTime_CountsTheRunAsZeroMilliseconds()
+    {
+        var stats = new LiveSessionStats();
+        stats.CountOcr(-40);
+        stats.CountOcr(100);
+
+        string line = stats.Summary(TimeSpan.Zero, Monitor, 10, 0, "end");
+
+        Assert.Contains("OCR 2 times (average 50 ms)", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Count_UnknownChange_Throws()
+    {
+        var stats = new LiveSessionStats();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => stats.Count((LiveChange)99));
+        Assert.Equal(0, stats.Changed + stats.Unchanged + stats.Settled + stats.Moving);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Summary_EmptyEnd_Throws(string end)
+    {
+        Assert.Throws<ArgumentException>(() => new LiveSessionStats().Summary(TimeSpan.Zero, Monitor, 0, 0, end));
+    }
+
+    [Fact]
+    public void Summary_CommaDecimalCulture_GivesTheSameLine()
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            string line = CountedSession().Summary(TimeSpan.FromSeconds(41.6), Monitor, 920, 115, "the user stopped it");
+
+            Assert.Equal(FullLine, line);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>A session with each kind of count. The average OCR time is 550.5 ms, so it rounds to 551.</summary>
+    private static LiveSessionStats CountedSession()
+    {
+        var stats = new LiveSessionStats();
+        for (int cycle = 0; cycle < 5; cycle++)
+        {
+            stats.CountCycle();
+        }
+
+        stats.Count(LiveChange.Changed);
+        stats.Count(LiveChange.Changed);
+        stats.Count(LiveChange.Unchanged);
+        stats.Count(LiveChange.Settled);
+        stats.Count(LiveChange.Moving);
+        stats.CountBigChange();
+        stats.CountBigChange();
+        stats.CountBigChange();
+        stats.CountOcr(500);
+        stats.CountOcr(601);
+        stats.CountDropped();
+        stats.CountEmpty();
+        stats.CountShown(10);
+        stats.CountShown(12);
+        stats.CountFailedCapture();
+        return stats;
+    }
+}

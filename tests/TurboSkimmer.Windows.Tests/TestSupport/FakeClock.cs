@@ -31,17 +31,20 @@ internal sealed class FakeClock : ILiveClock
     }
 
     /// <summary>Moves the clock forward. Each delay that becomes due ends at its due time, the earliest first.</summary>
+    /// <remarks>The clock never goes back. A fake that "takes" time calls <see cref="Advance"/> inside a cycle (for
+    /// example an OCR call of 550 ms). Then the cycle can end after the due time of the next delay, and that delay
+    /// ends at the time the cycle ended.</remarks>
     public void Advance(TimeSpan by)
     {
         TimeSpan end = Now + by;
         while (_waiters.Where(waiter => !waiter.Done.Task.IsCompleted && waiter.Due <= end).OrderBy(waiter => waiter.Due).FirstOrDefault() is { } next)
         {
-            Now = next.Due;
+            Now = next.Due > Now ? next.Due : Now;
             _waiters.Remove(next);
             next.Done.TrySetResult();
         }
 
-        Now = end;
+        Now = end > Now ? end : Now;
         _waiters.RemoveAll(waiter => waiter.Done.Task.IsCompleted);
     }
 

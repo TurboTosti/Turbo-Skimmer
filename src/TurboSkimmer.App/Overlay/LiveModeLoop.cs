@@ -50,15 +50,24 @@ internal sealed record LiveModeFailure(OverlayStage Stage, Exception Error);
 /// <remarks>
 /// <list type="bullet">
 /// <item><description><see cref="LiveChange.Unchanged"/>: nothing happens, and OCR does not run. Blinking tiles (a
-/// text caret) and animated tiles (a video, an animated ad, typing) do not count as changes.</description></item>
+/// text caret) and animated tiles (a video, a log that keeps scrolling, a countdown, typing) do not count as
+/// changes.</description></item>
 /// <item><description><see cref="LiveChange.Changed"/>: the old overlay is concealed at once (it no longer matches
 /// the screen). Then OCR runs, and the new overlay shows.</description></item>
+/// <item><description><see cref="LiveChange.Moving"/>: a tile became animated. The old overlay is concealed at once
+/// (it can have old words on that tile). Then OCR runs, and the new overlay shows without the words of the moving
+/// tiles.</description></item>
 /// <item><description><see cref="LiveChange.Settled"/>: an animated tile is still again. OCR runs, and the old
 /// overlay stays until the new one shows: it still matches the screen, but it left out the words of that tile.</description></item>
 /// <item><description>Old results: after OCR, the loop captures again. If the tracker says
 /// <see cref="LiveChange.Changed"/> for this frame (a scroll while OCR ran), the result is old: the loop drops it,
 /// and the next cycle reads the new frame. This check runs before the render, because the render leaves out the
-/// words in the tiles that are animated now (<see cref="LiveChangeTracker.WithoutMovingWords"/>).</description></item>
+/// words in the tiles that are animated now (<see cref="LiveChangeTracker.WithoutMovingWords"/>). So
+/// <see cref="LiveChange.Moving"/> here keeps the result.</description></item>
+/// <item><description>Time: the tracker gets the clock time of each capture, because some of its rules count
+/// changes within a time (<see cref="LiveChangeTracker.RepeatWindow"/>, <see cref="LiveChangeTracker.StillFor"/>).</description></item>
+/// <item><description>Summary: when a session stops (<see cref="Stop"/> or an error), the loop writes one line with
+/// the counts of the session to the log (<see cref="LiveSessionStats.Summary"/>). It never has screen text.</description></item>
 /// <item><description>Cycles never overlap: one async loop runs them one after the other. The next cycle starts
 /// one interval after the start of the last one, or right after it when it took longer. So slow cycles do not
 /// pile up, frames are skipped while OCR runs, and at most one OCR call is in flight (PLAN.md notes, T4 review).</description></item>
@@ -85,6 +94,12 @@ internal sealed class LiveModeLoop
     /// <summary>After this many failed cycles in a row, the user gets one message per session.</summary>
     public const int FailedCyclesBeforeNotice = 5;
 
+    /// <summary>The start of the summary line that each session writes to the log when it stops.</summary>
+    public const string SummaryStart = "Live mode summary:";
+
+    /// <summary>The end of the summary when the user stopped live mode (also when the app closes).</summary>
+    public const string StoppedByUser = "the user stopped it";
+
     private readonly Func<AppSettings> _settings;
     private readonly IScreenSource _screen;
     private readonly ITextRecognizer _ocr;
@@ -96,6 +111,9 @@ internal sealed class LiveModeLoop
 
     /// <summary>The cancellation of the running session, else null.</summary>
     private CancellationTokenSource? _session;
+
+    /// <summary>The state of the running session, else null. Set and cleared together with <see cref="_session"/>.</summary>
+    private SessionState? _state;
     private bool _fallbackLogged;
 
     /// <summary>Makes the loop. It does not run until <see cref="Start"/>.</summary>
@@ -151,32 +169,36 @@ internal sealed class LiveModeLoop
         }
 
         var session = new CancellationTokenSource();
+        var state = new SessionState(_clock.Now);
         _session = session;
-        LoopTask = RunAsync(LoopTask, session);
+        _state = state;
+        LoopTask = RunAsync(LoopTask, session, state);
     }
 
     /// <summary>Stops the session at once: the overlay hides, and the running cycle is cancelled. Its result never
-    /// shows. It does nothing when no session runs.</summary>
+    /// shows. The log gets the summary of the session. It does nothing when no session runs.</summary>
     public void Stop()
     {
         CancellationTokenSource? session = _session;
-        if (session is null)
+        SessionState? state = _state;
+        if (session is null || state is null)
         {
             return;
         }
 
         _session = null;
+        _state = null;
         session.Cancel();
         HideSurface();
+        WriteSummary(state, StoppedByUser);
     }
 
-    private async Task RunAsync(Task previous, CancellationTokenSource session)
+    private async Task RunAsync(Task previous, CancellationTokenSource session, SessionState state)
     {
         // A stopped session can still wait for its last OCR call: a cancelled OCR call blocks until the engine
         // ends (PLAN.md notes, T4 review). The new session waits for it, so only one OCR call is in flight.
         await previous;
         CancellationToken token = session.Token;
-        var state = new SessionState();
         try
         {
             token.ThrowIfCancellationRequested();
@@ -199,7 +221,7 @@ internal sealed class LiveModeLoop
         }
         catch (Exception error) when (!token.IsCancellationRequested)
         {
-            Fail(state.Stage, error);
+            Fail(state, error);
         }
         catch (Exception) when (token.IsCancellationRequested)
         {
@@ -216,6 +238,7 @@ internal sealed class LiveModeLoop
     private async Task RunCycleAsync(SessionState state, CancellationToken token)
     {
         CycleCount++;
+        state.Stats.CountCycle();
         AppSettings settings = _settings();
         var total = Stopwatch.StartNew();
         state.Stage = OverlayStage.Capture;
@@ -238,10 +261,12 @@ internal sealed class LiveModeLoop
         }
 
         double captureMs = total.Elapsed.TotalMilliseconds;
-        LiveChange change = state.Tracker.Observe(TileSignature.Of(pixels));
-        if (change == LiveChange.Changed)
+        LiveChange change = Observe(state, pixels);
+        state.Stats.Count(change);
+        if (change is LiveChange.Changed or LiveChange.Moving)
         {
-            // The overlay no longer matches the screen. Hide it before the slow part.
+            // The overlay no longer matches the screen, or it can have old words on a tile that moves now. Hide it
+            // before the slow part.
             Forget(state);
         }
         else if (change == LiveChange.Unchanged && state.HasResult)
@@ -261,8 +286,10 @@ internal sealed class LiveModeLoop
         OcrPage page = await _ocr.RecognizeAsync(pixels, settings.OcrLanguage, token);
         double ocrMs = Lap(lap);
         token.ThrowIfCancellationRequested();
+        state.Stats.CountOcr(ocrMs);
 
-        // A scroll during OCR makes the result old. Drop it: the next cycle reads the new frame.
+        // A scroll during OCR makes the result old. Drop it: the next cycle reads the new frame. A tile that started
+        // to move (Moving) does not make it old: the render leaves out its words.
         state.Stage = OverlayStage.Capture;
         PixelBuffer? now = await TryCaptureAsync(state, region, token);
         if (now is null)
@@ -270,9 +297,10 @@ internal sealed class LiveModeLoop
             return;
         }
 
-        if (state.Tracker.Observe(TileSignature.Of(now)) == LiveChange.Changed)
+        if (Observe(state, now) == LiveChange.Changed)
         {
             DroppedCount++;
+            state.Stats.CountDropped();
             Forget(state);
             return;
         }
@@ -285,6 +313,7 @@ internal sealed class LiveModeLoop
         {
             // No text (or only in moving tiles): nothing to show, and an older overlay goes. The same frame does not
             // run OCR again.
+            state.Stats.CountEmpty();
             Conceal(state);
             state.Fresh = false;
             return;
@@ -295,9 +324,22 @@ internal sealed class LiveModeLoop
         _surface.Show(region, overlay.Bitmap);
         state.Concealed = false;
         state.Fresh = true;
+        state.Stats.CountShown(overlay.WordCount);
         double showMs = Lap(lap);
         FrameShown?.Invoke(this, new OverlayTimings(captureMs, ocrMs, overlay.LayoutMs, overlay.RenderMs, showMs,
             total.Elapsed.TotalMilliseconds, overlay.WordCount));
+    }
+
+    /// <summary>Gives the tracker the frame and the time of its capture, and counts a big change.</summary>
+    private LiveChange Observe(SessionState state, PixelBuffer pixels)
+    {
+        LiveChange change = state.Tracker.Observe(TileSignature.Of(pixels), _clock.Now);
+        if (state.Tracker.LastWasBigChange)
+        {
+            state.Stats.CountBigChange();
+        }
+
+        return change;
     }
 
     /// <summary>The region of "monitor under the mouse" scope, fixed for the session; null in "active window" scope.</summary>
@@ -361,6 +403,7 @@ internal sealed class LiveModeLoop
     {
         Forget(state);
         state.CycleFailed = true;
+        state.Stats.CountFailedCapture();
         if (state.CaptureFailureLogged)
         {
             return;
@@ -438,13 +481,30 @@ internal sealed class LiveModeLoop
         _log.Write(ExclusionFallbackLogLine);
     }
 
-    /// <summary>Ends the running session after an error: hide the overlay and raise <see cref="Failed"/>. Only a
-    /// session that was not stopped gets here, so <c>_session</c> is still this session.</summary>
-    private void Fail(OverlayStage stage, Exception error)
+    /// <summary>Ends the running session after an error: hide the overlay, raise <see cref="Failed"/>, and write the
+    /// summary after the error line of the handler. Only a session that was not stopped gets here, so
+    /// <c>_session</c> is still this session.</summary>
+    private void Fail(SessionState state, Exception error)
     {
+        OverlayStage stage = state.Stage;
         _session = null;
+        _state = null;
         HideSurface();
         Failed?.Invoke(this, new LiveModeFailure(stage, error));
+        WriteSummary(state, string.Create(CultureInfo.InvariantCulture, $"it stopped after an error at the {stage} stage"));
+    }
+
+    /// <summary>Writes the one summary line of a session to the log: counts only, never screen text.</summary>
+    private void WriteSummary(SessionState state, string end)
+    {
+        if (state.SummaryWritten)
+        {
+            return;
+        }
+
+        state.SummaryWritten = true;
+        LiveChangeTracker tracker = state.Tracker;
+        _log.Write(state.Stats.Summary(_clock.Now - state.Started, state.Region, tracker.TileCount, tracker.MovingTiles.Count, end));
     }
 
     private void HideSurface()
@@ -470,8 +530,18 @@ internal sealed class LiveModeLoop
     }
 
     /// <summary>What one session knows about the screen and the overlay.</summary>
-    private sealed class SessionState
+    /// <param name="started">The clock time of <see cref="Start"/>.</param>
+    private sealed class SessionState(TimeSpan started)
     {
+        /// <summary>The clock time of <see cref="Start"/>.</summary>
+        public TimeSpan Started { get; } = started;
+
+        /// <summary>The counts for the summary line.</summary>
+        public LiveSessionStats Stats { get; } = new();
+
+        /// <summary>True when the summary line is in the log.</summary>
+        public bool SummaryWritten { get; set; }
+
         /// <summary>The region of "monitor under the mouse" scope, or null in "active window" scope.</summary>
         public PixelRect? FixedRegion { get; set; }
 

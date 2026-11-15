@@ -166,7 +166,10 @@ public sealed class LiveModeLoopTests
             Assert.False(rig.Surface.IsVisible);
             Assert.True(rig.Loop.LoopTask.IsCompletedSuccessfully);
             Assert.Equal(0, rig.Clock.PendingDelays);
-            Assert.Empty(rig.Log.Entries);
+            // Only the summary of the session (T14): the cancelled OCR call is not an error.
+            (string message, Exception? error) = Assert.Single(rig.Log.Entries);
+            Assert.StartsWith(LiveModeLoop.SummaryStart, message);
+            Assert.Null(error);
         });
     }
 
@@ -394,7 +397,11 @@ public sealed class LiveModeLoopTests
 
             rig.Loop.Stop();
             rig.Loop.Start();
-            Assert.Equal([LiveModeLoop.ExclusionFallbackLogLine], rig.Log.Entries.Select(entry => entry.Message));
+            // The fallback line comes one time. The other line is the summary of the first session (T14).
+            string[] lines = rig.Log.Entries.Select(entry => entry.Message).ToArray();
+            Assert.Equal(2, lines.Length);
+            Assert.Equal(LiveModeLoop.ExclusionFallbackLogLine, lines[0]);
+            Assert.StartsWith(LiveModeLoop.SummaryStart, lines[1]);
         });
     }
 

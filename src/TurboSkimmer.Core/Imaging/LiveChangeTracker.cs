@@ -16,11 +16,18 @@ public enum LiveChange
     /// that tile (<see cref="LiveChangeTracker.WithoutMovingWords"/>). Read the frame again, and keep the overlay
     /// until the new one is ready.</summary>
     Settled,
+
+    /// <summary>A tile started to move: it changed again and again, so it is animated now (a video, a log, a
+    /// countdown). From now on its changes do not count, and its words are left out
+    /// (<see cref="LiveChangeTracker.WithoutMovingWords"/>). An overlay that shows now can have old words on that
+    /// tile: hide it and read the frame again. An OCR result of the frame before is still good without the words
+    /// of the moving tiles.</summary>
+    Moving,
 }
 
 /// <summary>
 /// Decides for live mode (R20) whether a new frame needs OCR. It compares the <see cref="TileSignature"/> of each
-/// frame with the frame before it, and keeps a short history per tile, so small moving areas do not count.
+/// frame with the frame before it, and keeps a short history per tile, so moving areas do not count.
 /// </summary>
 /// <remarks>
 /// <para>The rules for each tile:</para>
@@ -29,15 +36,24 @@ public enum LiveChange
 /// known state (a text caret, a blinking cursor). The first time a tile goes back, it counts as a change: a menu or
 /// a tooltip that closes must not leave its words in the overlay. From then on, its known states are not changes,
 /// until the tile is still for <see cref="HistoryLength"/> frames.</description></item>
-/// <item><description>Animation: a tile that changes in <see cref="AnimatedAfter"/> frames in a row is animated (a
-/// video, an animated ad, a GIF, typing). Its changes do not count until it is still for <see cref="StillAfter"/>
-/// frames. Then the result is <see cref="LiveChange.Settled"/> one time: the overlay left out its words while it
-/// moved.</description></item>
+/// <item><description>Animation: a tile that changes again and again is animated. This is true after
+/// <see cref="AnimatedAfter"/> changes in a row (a video, a fast log, typing, a long scroll), or after
+/// <see cref="AnimatedAfter"/> changes within <see cref="RepeatWindow"/> that were not part of a big change (a
+/// clock with seconds, a countdown). The change that makes a tile animated gives <see cref="LiveChange.Moving"/>.
+/// After that, its changes do not count.</description></item>
+/// <item><description>Still again: an animated tile that does not change for <see cref="StillFor"/> is not
+/// animated any more, and the result is <see cref="LiveChange.Settled"/> one time. A tile that became animated
+/// in big changes (a scroll) needs only <see cref="StillForAfterBigChange"/>, so the overlay comes back soon after
+/// a scroll.</description></item>
 /// <item><description>A change in any other tile gives <see cref="LiveChange.Changed"/>.</description></item>
-/// <item><description>If more than <see cref="BigChangePercent"/> % of the tiles change in one frame (a scroll, a
-/// new page), the result is <see cref="LiveChange.Changed"/> at once, also for blinking and animated tiles. The
-/// tracker then forgets all histories: the content moved.</description></item>
+/// <item><description>Big change: if more than <see cref="BigChangePercent"/> % of all tiles change and are not
+/// animated (a scroll, a new page), the result is <see cref="LiveChange.Changed"/> at once, also for blinking
+/// tiles. Animated tiles, and tiles that become animated in this frame, do not count here: a big area that keeps
+/// changing (a log, a feed, a large animation) becomes animated, and the rest of the page stays readable. The
+/// tracker keeps all tile histories in a big change.</description></item>
 /// </list>
+/// <para>"In a row": an unchanged frame that comes less than <see cref="QuickLook"/> after the frame before it does
+/// not end a row of changes. Live mode captures again right after OCR, and such a short look tells little.</para>
 /// <para>The first frame, and a frame of another size, give <see cref="LiveChange.Changed"/>.</para>
 /// <para>The tracker is pure and not thread-safe. A 1440p frame has 920 tiles; one frame takes microseconds.</para>
 /// </remarks>
@@ -46,40 +62,74 @@ public sealed class LiveChangeTracker
     /// <summary>The number of recent hashes per tile that count as known states.</summary>
     public const int HistoryLength = 4;
 
-    /// <summary>A tile that changes in this many frames in a row is animated.</summary>
+    /// <summary>A tile that changes this many times in a row, or within <see cref="RepeatWindow"/>, is animated.</summary>
     public const int AnimatedAfter = 3;
 
-    /// <summary>An animated tile that is still for this many frames is not animated any more.</summary>
-    public const int StillAfter = 3;
-
-    /// <summary>If more than this share of the tiles changes in one frame, the whole frame changed.</summary>
+    /// <summary>If more than this share of all tiles changes in one frame, and these tiles are not animated, the
+    /// whole frame changed.</summary>
     public const int BigChangePercent = 25;
 
+    /// <summary>A tile with <see cref="AnimatedAfter"/> changes within this time, outside big changes, is animated.
+    /// It catches areas that change about once a second, with a look about every half second.</summary>
+    public static readonly TimeSpan RepeatWindow = TimeSpan.FromSeconds(3);
+
+    /// <summary>An unchanged frame that comes sooner than this after the frame before it does not end a row of
+    /// changes. It is shorter than the shortest live interval (250 ms).</summary>
+    public static readonly TimeSpan QuickLook = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>An animated tile that does not change for this time is not animated any more. It is longer than the
+    /// longest gap of an area that changes every second, seen about every half second.</summary>
+    public static readonly TimeSpan StillFor = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>A tile that became animated in big changes (a scroll) is not animated any more when it does not
+    /// change for this time.</summary>
+    public static readonly TimeSpan StillForAfterBigChange = TimeSpan.FromMilliseconds(1000);
+
     private TileSignature? _last;
+    private TimeSpan _lastTime;
     private TileState[] _tiles = [];
     private readonly List<PixelRect> _movingTiles = [];
 
     /// <summary>The tiles that are animated after the last <see cref="Observe"/>, in frame pixels.</summary>
     public IReadOnlyList<PixelRect> MovingTiles => _movingTiles;
 
+    /// <summary>The number of tiles of the last frame (0 before the first frame and after <see cref="Reset"/>).</summary>
+    public int TileCount => _tiles.Length;
+
+    /// <summary>True when the last <see cref="Observe"/> found a big change (see the remarks).</summary>
+    public bool LastWasBigChange { get; private set; }
+
     /// <summary>Compares <paramref name="frame"/> with the frame of the last call, and remembers it.</summary>
-    public LiveChange Observe(TileSignature frame)
+    /// <param name="frame">The tile signature of the new frame.</param>
+    /// <param name="time">The time of the capture, from any fixed start. Only differences count. A time before the
+    /// time of the last call counts as the same time.</param>
+    public LiveChange Observe(TileSignature frame, TimeSpan time)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        if (_last is null || !_last.SameSize(frame) || IsBigChange(_last, frame))
+        LastWasBigChange = false;
+        if (_last is null || !_last.SameSize(frame))
         {
-            Begin(frame);
+            Begin(frame, time);
             return LiveChange.Changed;
         }
 
+        if (time < _lastTime)
+        {
+            time = _lastTime;
+        }
+
+        bool quickLook = time - _lastTime < QuickLook;
         ReadOnlySpan<ulong> hashes = frame.Hashes;
+        bool big = IsBigChange(hashes);
         bool changed = false;
+        bool moving = false;
         bool settled = false;
         _movingTiles.Clear();
         for (int index = 0; index < _tiles.Length; index++)
         {
-            LiveChange tile = _tiles[index].Update(hashes[index]);
+            LiveChange tile = _tiles[index].Update(hashes[index], time, big, quickLook);
             changed |= tile == LiveChange.Changed;
+            moving |= tile == LiveChange.Moving;
             settled |= tile == LiveChange.Settled;
             if (_tiles[index].Animated)
             {
@@ -88,7 +138,14 @@ public sealed class LiveChangeTracker
         }
 
         _last = frame;
-        return changed ? LiveChange.Changed : settled ? LiveChange.Settled : LiveChange.Unchanged;
+        _lastTime = time;
+        LastWasBigChange = big;
+        if (big || changed)
+        {
+            return LiveChange.Changed;
+        }
+
+        return moving ? LiveChange.Moving : settled ? LiveChange.Settled : LiveChange.Unchanged;
     }
 
     /// <summary>Forgets all frames. The next <see cref="Observe"/> gives <see cref="LiveChange.Changed"/>. Live mode
@@ -98,6 +155,7 @@ public sealed class LiveChangeTracker
         _last = null;
         _tiles = [];
         _movingTiles.Clear();
+        LastWasBigChange = false;
     }
 
     /// <summary>Returns <paramref name="page"/> without the words that touch an animated tile (<see cref="MovingTiles"/>):
@@ -152,8 +210,8 @@ public sealed class LiveChangeTracker
         return false;
     }
 
-    /// <summary>A new start: the first frame, another size, or a big change. Every tile is still and new.</summary>
-    private void Begin(TileSignature frame)
+    /// <summary>A new start: the first frame, or another size. Every tile is still and new.</summary>
+    private void Begin(TileSignature frame, TimeSpan time)
     {
         ReadOnlySpan<ulong> hashes = frame.Hashes;
         _tiles = new TileState[hashes.Length];
@@ -164,24 +222,24 @@ public sealed class LiveChangeTracker
 
         _movingTiles.Clear();
         _last = frame;
+        _lastTime = time;
     }
 
-    /// <summary>True when more than <see cref="BigChangePercent"/> % of the tiles have another hash. Every hash
-    /// counts here, also of blinking and animated tiles.</summary>
-    private static bool IsBigChange(TileSignature last, TileSignature frame)
+    /// <summary>True when more than <see cref="BigChangePercent"/> % of all tiles have another hash and are not
+    /// animated, now or after this frame. A known state of a blinking tile counts here.</summary>
+    private bool IsBigChange(ReadOnlySpan<ulong> hashes)
     {
-        ReadOnlySpan<ulong> before = last.Hashes;
-        ReadOnlySpan<ulong> now = frame.Hashes;
         int changed = 0;
-        for (int index = 0; index < now.Length; index++)
+        for (int index = 0; index < hashes.Length; index++)
         {
-            if (now[index] != before[index])
+            ref readonly TileState tile = ref _tiles[index];
+            if (hashes[index] != tile.Hash && !tile.Animated && !tile.StartsMovingInARow(hashes[index]))
             {
                 changed++;
             }
         }
 
-        return changed * 100L > now.Length * (long)BigChangePercent;
+        return changed * 100L > hashes.Length * (long)BigChangePercent;
     }
 
     /// <summary>The history of one tile. A mutable struct in an array: <see cref="Update"/> changes the element.</summary>
@@ -193,11 +251,24 @@ public sealed class LiveChangeTracker
         private ulong _h2;
         private ulong _h3;
 
-        /// <summary>The number of frames in a row that changed the tile, at most <see cref="AnimatedAfter"/>.</summary>
+        /// <summary>The number of changes in a row, at most <see cref="AnimatedAfter"/>.</summary>
         private int _streak;
 
-        /// <summary>The number of frames in a row that did not change the tile, at most <see cref="StillAfter"/>.</summary>
-        private int _still;
+        /// <summary>True when a change of the current row was part of a big change.</summary>
+        private bool _rowHadBigChange;
+
+        // The times of the last AnimatedAfter changes outside big changes, newest first, and their number.
+        private TimeSpan _small0;
+        private TimeSpan _small1;
+        private TimeSpan _small2;
+        private int _smallCount;
+
+        /// <summary>The time of the last change.</summary>
+        private TimeSpan _lastChange;
+
+        /// <summary>True when the tile became animated in big changes: it settles after
+        /// <see cref="StillForAfterBigChange"/>.</summary>
+        private bool _settlesSoon;
 
         /// <summary>True after the tile went back to a known state one time: from then on it blinks.</summary>
         private bool _blinking;
@@ -209,20 +280,27 @@ public sealed class LiveChangeTracker
 
         public bool Animated { get; private set; }
 
+        /// <summary>The newest hash.</summary>
+        public readonly ulong Hash => _h0;
+
+        /// <summary>True when <paramref name="hash"/> would make this tile animated by the rule "changes in a row".</summary>
+        public readonly bool StartsMovingInARow(ulong hash) => !Animated && IsChange(hash) && _streak + 1 >= AnimatedAfter;
+
         /// <summary>Adds the new hash and gives the result of this tile: <see cref="LiveChange.Changed"/> for a change
-        /// that counts, <see cref="LiveChange.Settled"/> when the tile stopped moving, else
-        /// <see cref="LiveChange.Unchanged"/>.</summary>
-        public LiveChange Update(ulong hash)
+        /// that counts, <see cref="LiveChange.Moving"/> when the tile became animated, <see cref="LiveChange.Settled"/>
+        /// when it stopped moving, else <see cref="LiveChange.Unchanged"/>.</summary>
+        /// <param name="hash">The hash of the tile in the new frame.</param>
+        /// <param name="time">The time of the new frame.</param>
+        /// <param name="big">True when the new frame is a big change.</param>
+        /// <param name="quickLook">True when the new frame came less than <see cref="QuickLook"/> after the last one.</param>
+        public LiveChange Update(ulong hash, TimeSpan time, bool big, bool quickLook)
         {
-            bool known = hash != _h0 && (hash == _h1 || hash == _h2 || hash == _h3);
-            bool isChange = hash != _h0 && (!known || !_blinking);
-            if (known)
+            bool isChange = IsChange(hash);
+            if (hash != _h0 && IsKnown(hash))
             {
                 _blinking = true;
             }
 
-            _streak = isChange ? Math.Min(_streak + 1, AnimatedAfter) : 0;
-            _still = isChange ? 0 : Math.Min(_still + 1, StillAfter);
             _h3 = _h2;
             _h2 = _h1;
             _h1 = _h0;
@@ -233,22 +311,65 @@ public sealed class LiveChangeTracker
                 _blinking = false;
             }
 
-            bool wasAnimated = Animated;
-            if (isChange && _streak >= AnimatedAfter)
+            return isChange ? Change(time, big) : NoChange(time, quickLook);
+        }
+
+        private LiveChange Change(TimeSpan time, bool big)
+        {
+            _streak = Math.Min(_streak + 1, AnimatedAfter);
+            _rowHadBigChange |= big;
+            _lastChange = time;
+            if (!big)
             {
-                Animated = true;
-            }
-            else if (Animated && _still >= StillAfter)
-            {
-                Animated = false;
+                _small2 = _small1;
+                _small1 = _small0;
+                _small0 = time;
+                _smallCount = Math.Min(_smallCount + 1, AnimatedAfter);
             }
 
-            if (isChange && !Animated)
+            if (Animated)
+            {
+                return LiveChange.Unchanged;
+            }
+
+            bool inARow = _streak >= AnimatedAfter;
+            bool repeated = _smallCount >= AnimatedAfter && _small0 - _small2 <= RepeatWindow;
+            if (!inARow && !repeated)
             {
                 return LiveChange.Changed;
             }
 
-            return wasAnimated && !Animated ? LiveChange.Settled : LiveChange.Unchanged;
+            Animated = true;
+            _settlesSoon = inARow && _rowHadBigChange;
+            return LiveChange.Moving;
         }
+
+        private LiveChange NoChange(TimeSpan time, bool quickLook)
+        {
+            if (!quickLook)
+            {
+                _streak = 0;
+                _rowHadBigChange = false;
+            }
+
+            if (!Animated || time - _lastChange < (_settlesSoon ? StillForAfterBigChange : StillFor))
+            {
+                return LiveChange.Unchanged;
+            }
+
+            // Still again. It must change AnimatedAfter times again before it is animated again.
+            Animated = false;
+            _settlesSoon = false;
+            _streak = 0;
+            _rowHadBigChange = false;
+            _smallCount = 0;
+            return LiveChange.Settled;
+        }
+
+        /// <summary>True when <paramref name="hash"/> is a change that counts: a new state, or the first return to a
+        /// known state.</summary>
+        private readonly bool IsChange(ulong hash) => hash != _h0 && (!IsKnown(hash) || !_blinking);
+
+        private readonly bool IsKnown(ulong hash) => hash == _h1 || hash == _h2 || hash == _h3;
     }
 }

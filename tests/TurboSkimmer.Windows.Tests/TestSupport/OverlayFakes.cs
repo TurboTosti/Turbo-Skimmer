@@ -107,6 +107,9 @@ internal sealed class FakeRenderer : IOverlayRenderer
 {
     public int WordCount { get; set; } = 12;
 
+    /// <summary>True: the overlay has the words of the page, as the real renderer does. False: <see cref="WordCount"/>.</summary>
+    public bool CountsPageWords { get; set; }
+
     public TaskCompletionSource<RenderedOverlay>? Pending { get; set; }
 
     public Exception? Error { get; set; }
@@ -128,7 +131,8 @@ internal sealed class FakeRenderer : IOverlayRenderer
             return Task.FromException<RenderedOverlay>(Error);
         }
 
-        return Pending?.Task ?? Task.FromResult(Overlay(WordCount));
+        int words = CountsPageWords ? page.Lines.Sum(line => line.Words.Count) : WordCount;
+        return Pending?.Task ?? Task.FromResult(Overlay(words));
     }
 
     /// <summary>A rendered overlay with a tiny frozen bitmap.</summary>

@@ -163,7 +163,7 @@ public sealed class TileSignaturePerformanceTests(ITestOutputHelper output)
         PixelBuffer frame = TestImages.Solid(2560, 1440, new Rgb(250, 249, 245));
         TestImages.AddNoise(frame, 20, seed: 7);
         var tracker = new LiveChangeTracker();
-        tracker.Observe(TileSignature.Of(frame));
+        tracker.Observe(TileSignature.Of(frame), TimeSpan.Zero);
 
         var signatureTimes = new List<double>();
         var observeTimes = new List<double>();
@@ -173,7 +173,7 @@ public sealed class TileSignaturePerformanceTests(ITestOutputHelper output)
             TileSignature tiles = TileSignature.Of(frame);
             signatureTimes.Add(watch.Elapsed.TotalMilliseconds);
             watch.Restart();
-            tracker.Observe(tiles);
+            tracker.Observe(tiles, TimeSpan.FromMilliseconds(500 * (run + 1)));
             observeTimes.Add(watch.Elapsed.TotalMilliseconds);
         }
 

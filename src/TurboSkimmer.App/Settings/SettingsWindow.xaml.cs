@@ -10,6 +10,8 @@ using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Hotkeys;
 using TurboSkimmer.Imaging;
 using TurboSkimmer.Ocr;
+using TurboSkimmer.Privacy;
+using System.Diagnostics;
 
 namespace TurboSkimmer.Settings;
 
@@ -19,15 +21,19 @@ internal partial class SettingsWindow : Window
     private readonly SettingsEditor _editor;
     private readonly HotkeyService _hotkeys;
     private readonly IErrorLog _log;
+    private readonly PrivacySession? _privacy;
+    internal Action OpenDiagnostics { get; set; } = () =>
+        Process.Start(new ProcessStartInfo("ms-settings:privacy-feedback") { UseShellExecute = true });
     private bool _ready;
 
     public SettingsWindow(SettingsService settings, SettingsEditor editor, HotkeyService hotkeys,
-        IErrorLog log, IReadOnlyList<OcrLanguageOption> languages)
+        IErrorLog log, IReadOnlyList<OcrLanguageOption> languages, PrivacySession? privacy = null)
     {
         _settings = settings;
         _editor = editor;
         _hotkeys = hotkeys;
         _log = log;
+        _privacy = privacy;
         InitializeComponent();
         Icon = Assets.AppIcons.LoadWindowIcon();
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -46,6 +52,7 @@ internal partial class SettingsWindow : Window
             : string.Empty;
         _ready = true;
         LoadDraft(settings.Current);
+        LoadPrivacy();
         settings.Changed += OnSettingsChanged;
         Closed += (_, _) => _settings.Changed -= OnSettingsChanged;
         Closed += (_, _) => ResumeHotkeys();
@@ -170,6 +177,35 @@ internal partial class SettingsWindow : Window
     private void OnDefaults(object sender, RoutedEventArgs e) => LoadDraft(new AppSettings());
     private void OnCancel(object sender, RoutedEventArgs e) => Close();
 
+    private void LoadPrivacy()
+    {
+        PrivacyControls.IsEnabled = _privacy is not null;
+        if (_privacy is null) return;
+        try
+        {
+            bool[] selected = _privacy.Load();
+            PrivacyErrorReports.IsChecked = selected[0];
+            PrivacyDiagnosticTips.IsChecked = selected[1];
+            PrivacyTypingWriting.IsChecked = selected[2];
+        }
+        catch (Exception error)
+        {
+            _log.Write("Could not read Windows privacy options.", error);
+            PrivacyControls.IsEnabled = false;
+            SetError(PrivacyLoadError, "Windows privacy options could not be read. Close and reopen Settings to try again. Other settings are still available.");
+        }
+    }
+
+    private void OnOpenDiagnosticSettings(object sender, RoutedEventArgs e)
+    {
+        try { OpenDiagnostics(); }
+        catch (Exception error)
+        {
+            _log.Write("Could not open Windows diagnostic settings.", error);
+            SetError(SaveError, "Windows Settings could not open. Open Settings from the Start menu, then select Privacy & security > Diagnostics & feedback.");
+        }
+    }
+
     private void OnSave(object sender, RoutedEventArgs e)
     {
         try
@@ -179,7 +215,15 @@ internal partial class SettingsWindow : Window
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
                 result = _editor.Save(ReadDraft(), overwriteUnreadable: true);
             ShowErrors(result);
-            if (result.Success) Close();
+            if (!result.Success) return;
+            if (PrivacyControls.IsEnabled && _privacy?.Save([
+                    PrivacyErrorReports.IsChecked == true, PrivacyDiagnosticTips.IsChecked == true,
+                    PrivacyTypingWriting.IsChecked == true]) is { } privacyError)
+            {
+                SetError(SaveError, privacyError);
+                return;
+            }
+            Close();
         }
         catch (Exception error)
         {

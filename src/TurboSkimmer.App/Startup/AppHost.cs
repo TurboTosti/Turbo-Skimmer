@@ -8,6 +8,8 @@ using TurboSkimmer.Ocr;
 using TurboSkimmer.Overlay;
 using TurboSkimmer.Settings;
 using TurboSkimmer.Tray;
+using TurboSkimmer.Privacy;
+using System.IO;
 
 namespace TurboSkimmer.Startup;
 
@@ -49,6 +51,7 @@ internal sealed class AppHost : IDisposable
     private AutoStart? _autoStart;
     private readonly SettingsEditor _settingsEditor;
     private SettingsWindow? _settingsWindow;
+    private Func<PrivacySession>? _createPrivacy;
 
     // Tests construct the window on an STA thread but never show it.
     internal Action<SettingsWindow> PresentSettings { get; set; } = window =>
@@ -103,6 +106,8 @@ internal sealed class AppHost : IDisposable
             current => WarmUpAsync(ocr, renderThread, current), watcher, window, renderThread)
         {
             _autoStart = new AutoStart(),
+            _createPrivacy = () => new PrivacySession(new PrivacyRegistry(),
+                new PrivacyBackupStore(Path.GetDirectoryName(SettingsStore.DefaultPath())!), log),
         };
     }
 
@@ -267,7 +272,7 @@ internal sealed class AppHost : IDisposable
                     languages = [];
                 }
 
-                _settingsWindow = new SettingsWindow(_settings, _settingsEditor, _hotkeys, _log, languages);
+                _settingsWindow = new SettingsWindow(_settings, _settingsEditor, _hotkeys, _log, languages, _createPrivacy?.Invoke());
                 _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             }
 

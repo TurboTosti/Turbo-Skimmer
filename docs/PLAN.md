@@ -43,6 +43,7 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 | R27 | Option "Fade the rest of each word": the part after the bold start is drawn closer to the background colour, with a strength setting. Off by default (the user's request, 2026-11-14). | T15 |
 | R28 | Live mode is a switch that stays on: Ctrl+Alt+Shift+B (or the tray item) turns it on and off. While it is on, Ctrl+Alt+B or Esc closes the overlay, and the next Ctrl+Alt+B starts live mode again. The first live overlay shows as fast as the normal one (the user, 2026-11-15). | T17 |
 | R29 | Privacy options (the user, 2026-11-15): Turbo Skimmer keeps its own crash reports on the PC. The settings window offers the telemetry options of O&O ShutUp10++ and Win11Debloat that relate to this tool, off by default, with a warning that they apply to the whole Windows account. | T22 |
+| R30 | Two release zips (the user, 2026-11-15): a portable build (one self-contained file with .NET 10, as in 0.2.2) and a smaller framework-dependent build for PCs with the .NET 10 Desktop Runtime. Clear zip names; the README says which one needs what. Both builds pass `--version` and `--self-test`. | T24 |
 
 ## Decisions
 
@@ -372,3 +373,12 @@ text do not agree, do what the note says.
     "Final review (manager)" stays the last section.
   - T23: version 0.2.3 after T22. The zip also gets the README fix from the final review ("press **Esc** to
     close the bold text").
+- **T24, T23: two release zips (the user, 2026-11-15; R30).**
+  - T24 changes `scripts/release/package.ps1`. It makes two zips from one run:
+    `TurboSkimmer-<version>-win-x64-portable.zip` (self-contained, as before) and
+    `TurboSkimmer-<version>-win-x64-requires-dotnet10.zip` (framework-dependent, needs the .NET 10 Desktop
+    Runtime x64). Each build gets its own self-test report and the same checks.
+  - The manager paused T23 until T24 is merged, so that 0.2.3 has both zips.
+  - T23: the acceptance name `TurboSkimmer-0.2.3-win-x64.zip` means the two T24 zips. Both self-test reports
+    must end with `Result: PASS`. The T23 update steps use the portable zip. Add one T23 item that starts the
+    requires-dotnet10 exe on a PC with the .NET 10 Desktop Runtime.

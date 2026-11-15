@@ -233,6 +233,100 @@ public sealed class SettingsWindowTests
         });
     }
 
+    /// <summary>T19: the hotkey or the tray item turns the switch on while the window is open. The checkbox follows
+    /// it, and Save in the window keeps the new value. Before T19, Save wrote the old value back.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LiveModeCheckBox_SwitchChangedWhileOpen_FollowsTheSwitchAndSaveKeepsIt(bool before)
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (SettingsService settings, SettingsStore store, SettingsWindow window) = OpenWithLiveMode(folder, before);
+            try
+            {
+                var liveMode = (CheckBox)window.FindName("LiveMode");
+                Assert.Equal(before, liveMode.IsChecked);
+
+                // What AppHost.ToggleLiveSwitch does for Ctrl+Alt+Shift+B and the tray item.
+                settings.Save(settings.Current with { LiveMode = !before });
+                Assert.Equal(!before, liveMode.IsChecked);
+                Assert.Equal(!before, window.ReadDraft().LiveMode);
+
+                ClickFooterButton(window, 1);
+                Assert.Equal(!before, store.Load().Settings.LiveMode);
+                Assert.Equal(!before, settings.Current.LiveMode);
+                Assert.False(window.IsVisible);
+
+                // The closed window no longer follows the switch.
+                settings.Save(settings.Current with { LiveMode = before });
+                Assert.Equal(!before, liveMode.IsChecked);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    /// <summary>T19: the user changed the checkbox. A save of another setting (the tray item "Enabled") keeps the
+    /// user's choice. A later switch change wins over it, because it is the last action.</summary>
+    [Fact]
+    public void LiveModeCheckBox_UserChangedIt_OtherSavesKeepItAndTheLastSwitchChangeWins()
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (SettingsService settings, SettingsStore store, SettingsWindow window) = OpenWithLiveMode(folder, false);
+            try
+            {
+                var liveMode = (CheckBox)window.FindName("LiveMode");
+                liveMode.IsChecked = true;
+
+                // The tray item "Enabled" saves Enabled two times. The user's choice (on) stays.
+                settings.Save(settings.Current with { Enabled = false });
+                settings.Save(settings.Current with { Enabled = true });
+                Assert.True(liveMode.IsChecked);
+                Assert.True(window.ReadDraft().LiveMode);
+
+                // The tray item "Live mode" turns the switch on, then off. The box shows each change.
+                settings.Save(settings.Current with { LiveMode = true });
+                Assert.True(liveMode.IsChecked);
+                settings.Save(settings.Current with { LiveMode = false });
+                Assert.False(liveMode.IsChecked);
+
+                ClickFooterButton(window, 1);
+                Assert.False(store.Load().Settings.LiveMode);
+                Assert.False(settings.Current.LiveMode);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private static (SettingsService Settings, SettingsStore Store, SettingsWindow Window) OpenWithLiveMode(
+        TempFolder folder, bool liveMode)
+    {
+        var log = new FakeLog();
+        var store = new SettingsStore(folder.Combine("settings.json"));
+        store.Save(new AppSettings { LiveMode = liveMode });
+        var settings = new SettingsService(store, log);
+        settings.Load();
+        var hotkeys = new HotkeyService();
+        // The real save workflow, without hotkey registration or registry changes.
+        var editor = new SettingsEditor(settings,
+            (main, live) => new(new(main, HotkeyStatus.Ok, 0), new(live, HotkeyStatus.Ok, 0)),
+            () => { }, _ => { }, log);
+        var window = new SettingsWindow(settings, editor, hotkeys, log, []);
+        window.Closed += (_, _) => hotkeys.Dispose();
+        return (settings, store, window);
+    }
+
+    /// <summary>Clicks a footer button: 0 is Restore defaults, 1 is Save, 2 is Cancel.</summary>
+    private static void ClickFooterButton(SettingsWindow window, int index)
+    {
+        var footer = (StackPanel)((Grid)window.Content).Children[1];
+        var buttons = (WrapPanel)footer.Children[1];
+        ((Button)buttons.Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
     private static string BoldText(TextBlock preview) => string.Concat(preview.Inlines.OfType<Run>()
         .Where(run => run.FontWeight == FontWeights.Bold).Select(run => run.Text));
 }

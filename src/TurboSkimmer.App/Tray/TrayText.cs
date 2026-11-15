@@ -24,10 +24,12 @@ internal static class TrayText
 
     /// <summary>The tooltip: "Turbo Skimmer – Ctrl+Alt+B", "Turbo Skimmer – off", "Turbo Skimmer – hotkey in use" or
     /// "Turbo Skimmer – live mode on", and on a second line "Last overlay: 640 ms" after the first overlay.</summary>
+    /// <remarks>"hotkey in use" comes before "live mode on" (T19). The live mode switch stays on, also after a
+    /// restart, so the other order would hide a missing overlay hotkey for as long as the switch is on.</remarks>
     public static string Tooltip(TrayState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        string status = !state.Enabled ? "off" : state.LiveMode ? "live mode on" : state.HotkeyInUse ? "hotkey in use" : state.Hotkey;
+        string status = !state.Enabled ? "off" : state.HotkeyInUse ? "hotkey in use" : state.LiveMode ? "live mode on" : state.Hotkey;
         string text = $"{ProductInfo.DisplayName} – {status}";
         if (state.LastOverlayMs is { } ms)
         {

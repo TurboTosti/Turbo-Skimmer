@@ -21,11 +21,21 @@ public sealed class TrayTextTests
     [Theory]
     [InlineData(true, false, null, "Turbo Skimmer – live mode on")]
     [InlineData(true, false, 512.0, "Turbo Skimmer – live mode on\nLast overlay: 512 ms")]
-    [InlineData(true, true, null, "Turbo Skimmer – live mode on")]
     [InlineData(false, false, null, "Turbo Skimmer – off")]
+    [InlineData(false, true, null, "Turbo Skimmer – off")]
     public void Tooltip_LiveMode_SaysLiveModeOn(bool enabled, bool inUse, double? lastMs, string expected)
     {
         Assert.Equal(expected, TrayText.Tooltip(new TrayState(enabled, "Ctrl+Alt+B", inUse, lastMs, LiveMode: true)));
+    }
+
+    /// <summary>T19: the switch stays on, also after a restart. If another program holds the overlay hotkey, the
+    /// tooltip must say so, as the README entry "The hotkey is in use" tells the user.</summary>
+    [Theory]
+    [InlineData(null, "Turbo Skimmer – hotkey in use")]
+    [InlineData(512.0, "Turbo Skimmer – hotkey in use\nLast overlay: 512 ms")]
+    public void Tooltip_LiveModeOnAndHotkeyInUse_SaysHotkeyInUse(double? lastMs, string expected)
+    {
+        Assert.Equal(expected, TrayText.Tooltip(new TrayState(true, "Ctrl+Alt+B", true, lastMs, LiveMode: true)));
     }
 
     [Fact]

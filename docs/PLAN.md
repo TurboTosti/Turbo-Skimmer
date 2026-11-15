@@ -315,3 +315,10 @@ text do not agree, do what the note says.
   - In each path, the first live overlay shows within 1 s on the dense 1440p synthetic page, or the report
     says why it cannot.
   - Add the time to the first frame, and why a first result was dropped, to the "Live mode summary" line (T14).
+- **T16: Windows evidence for T15 (T15 review).** T15 ran its Windows tests only in the Codex sandbox. Agent
+  Manager's check does not run Windows tests or `--self-test`. T16 gives the evidence outside the sandbox:
+  - Run `bash scripts/ci/check.sh` on Windows before `package.ps1`. In the report, list the results of
+    `WordFadeTests`, the T15 `SettingsWindowTests` cases, the 4 registry tests and the capture test.
+  - Run `--self-test` with the fade off (the default). The `package.ps1` self-test report is sufficient.
+  - If a T15 test fails, report it and do not fix it. The manager plans a repair task.
+  - No first-overlay measurement with the fade on is necessary: the fade changes only one brush colour per word.

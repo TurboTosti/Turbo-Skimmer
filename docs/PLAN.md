@@ -41,6 +41,7 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 | R25 | Done when: a README explains how to build, run, change the hotkey and uninstall. | T12 |
 | R26 | Live mode works on the user's PC: the overlay shows on a normal page within about 2 s, also when a part of the screen keeps changing (the user's report, 2026-11-14). When live mode stops, `errors.log` gets one summary line with counts only. | T14 |
 | R27 | Option "Fade the rest of each word": the part after the bold start is drawn closer to the background colour, with a strength setting. Off by default (the user's request, 2026-11-14). | T15 |
+| R28 | Live mode is a switch that stays on: Ctrl+Alt+Shift+B (or the tray item) turns it on and off. While it is on, Ctrl+Alt+B or Esc closes the overlay, and the next Ctrl+Alt+B starts live mode again. The first live overlay shows as fast as the normal one (the user, 2026-11-15). | T17 |
 
 ## Decisions
 
@@ -297,3 +298,10 @@ text do not agree, do what the note says.
   - T15: the fade colour is `Rgb.Lerp(Foreground, Background, strength)` or the same blend. The bold part keeps
     the original text colour, so the self-test colour checks do not change.
   - T16: version 0.2.0 after T14 and T15. Then run the full release check.
+- **T17, T18: the live mode switch (the user, 2026-11-15).** The user says that live mode works, but (1) the
+  first overlay comes late, and (2) Ctrl+Alt+B stops live mode, so the next Ctrl+Alt+B is not live again.
+  - T17 makes live mode a switch, saved in `settings.json`. The switch decides what Ctrl+Alt+B shows. Closing
+    the overlay never turns the switch off; only Ctrl+Alt+Shift+B, the tray item or the settings window do.
+  - T17: the first cycle of a live session shows its first OCR result at once, without the check capture and
+    without waiting for the change tracker. Target: the same time as the normal overlay (under 1 s on 1440p).
+  - T16 can release 0.2.0 before T17 is merged. T18 then releases 0.2.1 with T17.

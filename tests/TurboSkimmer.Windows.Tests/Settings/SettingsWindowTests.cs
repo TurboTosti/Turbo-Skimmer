@@ -9,6 +9,7 @@ using TurboSkimmer.Windows.Tests.TestSupport;
 
 namespace TurboSkimmer.Windows.Tests.Settings;
 
+[Collection(XamlCollection.Name)]
 public sealed class SettingsWindowTests
 {
     [Theory]

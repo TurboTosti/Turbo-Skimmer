@@ -382,3 +382,20 @@ text do not agree, do what the note says.
   - T23: the acceptance name `TurboSkimmer-0.2.3-win-x64.zip` means the two T24 zips. Both self-test reports
     must end with `Result: PASS`. The T23 update steps use the portable zip. Add one T23 item that starts the
     requires-dotnet10 exe on a PC with the .NET 10 Desktop Runtime.
+- **T22, T25, T23: manager decisions (T22 review, 2026-11-16).**
+  - The WER exclusion stays `REG_DWORD` 1. On this PC (Windows 11, build 26200),
+    `WerAddExcludedApplication(name, FALSE)` writes `REG_DWORD` 1. The manager tested it with a probe name
+    and removed the probe. Microsoft Learn says REG_SZ, but the API writes a DWORD.
+  - The Codex sandbox denies every write under HKCU. This also makes the 4 T8 registry tests fail there.
+  - Windows evidence for T22 (AC6): the manager ran `bash scripts/ci/check.sh` on Windows outside the sandbox
+    at f7594e9 (attempt 1). Result: exit 0, Core 829/829, Windows 503/503, no SKIPPED line. All 18
+    PrivacyRegistryTests cases, the 4 T8 registry tests and `Capture_64x64AtPrimaryTopLeft` passed.
+    Attempt 2 (4d41e3f) changed only `docs/MANUAL-TESTS.md`, so this run covers its code.
+  - T22 attempt 3: do not change `src/` or `tests/`. Wrap the new README lines at about 110 characters.
+    In the report, give this manager run as the Windows evidence. The reviewer accepts AC6 with this run if
+    `src/` and `tests/` are the same as at f7594e9.
+  - T25 (a Claude worker) does the other review cleanups: the HKCU handle, the corrupt backup file, and a
+    SKIPPED path for registry tests in a sandbox.
+  - T23 starts after T24 and T25 are merged. In the Codex sandbox, the registry tests print
+    `SKIPPED: the registry is not accessible`; that is correct there. The manager's final review runs the
+    Windows tests outside the sandbox and accepts no such SKIPPED line.

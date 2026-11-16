@@ -102,6 +102,55 @@ public sealed class PrivacyWindowTests
     }
 
     [Fact]
+    public void Save_ClearedBoxWithInvalidBackupFile_ShowsNoErrorDeletesValuesAndFile()
+    {
+        using var folder = new TempFolder();
+        string path = folder.Combine("privacy-typing-writing.json");
+        File.WriteAllText(path, "secret-backup-content: not JSON");
+        StaRunner.Run(() =>
+        {
+            var registry = new MemoryPrivacyRegistry();
+            foreach (var setting in PrivacyOptions.All[2].Settings)
+                registry.Values[setting] = PrivacyValue.DWord(setting.PrivateValue);
+            using var rig = new WindowRig(folder, registry);
+            Assert.True(Box(rig.Window, "PrivacyTypingWriting").IsChecked);
+            Box(rig.Window, "PrivacyTypingWriting").IsChecked = false;
+            ClickFooter(rig.Window, 1);
+            Assert.True(rig.Closed);
+            Assert.Equal("", Text(rig.Window, "SaveError"));
+            Assert.All(PrivacyOptions.All[2].Settings, setting => Assert.Null(registry.Read(setting)));
+            Assert.False(File.Exists(path));
+            var entry = Assert.Single(rig.Log.Entries);
+            Assert.Contains("typing-writing", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret", entry.Message, StringComparison.Ordinal);
+            Assert.Null(entry.Error);
+        });
+    }
+
+    [Fact]
+    public void Save_ClearedBoxWithLockedBackupFile_ShowsTheSaveErrorAndKeepsValues()
+    {
+        using var folder = new TempFolder();
+        string path = folder.Combine("privacy-typing-writing.json");
+        File.WriteAllText(path, "[null,null,null,null]");
+        StaRunner.Run(() =>
+        {
+            var registry = new MemoryPrivacyRegistry();
+            foreach (var setting in PrivacyOptions.All[2].Settings)
+                registry.Values[setting] = PrivacyValue.DWord(setting.PrivateValue);
+            using var rig = new WindowRig(folder, registry);
+            Box(rig.Window, "PrivacyTypingWriting").IsChecked = false;
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                ClickFooter(rig.Window, 1);
+            Assert.False(rig.Closed);
+            Assert.Equal(PrivacySession.SaveError, Text(rig.Window, "SaveError"));
+            Assert.True(PrivacyOptions.IsSelected(PrivacyOptions.All[2],
+                PrivacyOptions.All[2].Settings.Select(registry.Read).ToArray()));
+            Assert.Equal("[null,null,null,null]", File.ReadAllText(path));
+        });
+    }
+
+    [Fact]
     public void Open_ReadFails_DisablesPrivacyAndAllowsOtherSettings()
     {
         using var folder = new TempFolder();
@@ -149,10 +198,11 @@ public sealed class PrivacyWindowTests
     {
         private readonly HotkeyService _hotkeys = new();
         public SettingsWindow Window { get; }
+        public FakeLog Log { get; } = new();
         public bool Closed { get; private set; }
         public WindowRig(TempFolder folder, MemoryPrivacyRegistry registry)
         {
-            var log = new FakeLog();
+            var log = Log;
             var settings = new SettingsService(new SettingsStore(folder.Combine("settings.json")), log);
             settings.Load();
             var editor = new SettingsEditor(settings,

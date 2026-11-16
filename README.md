@@ -219,8 +219,9 @@ Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an 
     mode stops (only numbers and times), never text from your screen;
   - `settings.json.bad`: only if `settings.json` was damaged, a copy of the damaged file, so that your old
     values are not lost.
-  - `privacy-*.json`: the old Windows account values, including their types and missing values, for undoing privacy options.
-    Each new selection replaces that option's backup. Clearing a box keeps the backup until the next selection or uninstall.
+  - `privacy-*.json`: the old Windows account values, including their types and missing values, for undoing
+    privacy options. Each new selection replaces that option's backup. Clearing a box keeps the backup until
+    the next selection or uninstall.
   - While it saves the settings, Turbo Skimmer writes a short-lived `.tmp` file next to `settings.json`.
     Privacy backups also use a short-lived `.tmp` file.
 - **Start with Windows** adds the value `TurboSkimmer` to your Windows start-up list
@@ -229,33 +230,36 @@ Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an 
   Presentation Foundation, no data) to `%TEMP%\.net\TurboSkimmer`.
 
 At each normal start, Turbo Skimmer excludes `TurboSkimmer.exe` from Windows Error Reporting for your account.
-A Windows crash dump can contain screen pixels or recognised text from memory.
-This exclusion is always on; it has no checkbox. If Windows refuses the write, Turbo Skimmer logs the failure and continues.
-The diagnostic commands `--version` and `--self-test` do not change Windows settings.
-`--uninstall` removes the exclusion. Turbo Skimmer does not create local crash dumps.
+A Windows crash dump can contain screen pixels or recognised text from memory. This exclusion is always on; it
+has no checkbox. If Windows refuses the write, Turbo Skimmer logs the failure and continues. The diagnostic
+commands `--version` and `--self-test` do not change Windows settings. `--uninstall` removes the exclusion.
+Turbo Skimmer does not create local crash dumps.
 
 The settings window has **Privacy (Windows settings for your account)** with three options:
 
-- **Turn off Windows error reports for all programs**: Windows stops sending program error reports for your account.
-- **Do not let Windows use diagnostic data for tips and ads**: Windows stops using diagnostic data for personalised suggestions.
-- **Do not send what I type and write to Microsoft**: Windows stops collecting typing, handwriting and contact data for input personalisation.
-  This can reduce personalised word suggestions and handwriting recognition.
+- **Turn off Windows error reports for all programs**: Windows stops sending program error reports for your
+  account.
+- **Do not let Windows use diagnostic data for tips and ads**: Windows stops using diagnostic data for
+  personalised suggestions.
+- **Do not send what I type and write to Microsoft**: Windows stops collecting typing, handwriting and contact
+  data for input personalisation. This can reduce personalised word suggestions and handwriting recognition.
 
 **These options change Windows settings for your whole Windows account on this PC, not only for Turbo Skimmer.**
-They apply to every program that you use in this account.
-Turbo Skimmer itself never sends anything: your screen and its text always stay on this PC, with or without these options.
-The options are an extra safety step.
+They apply to every program that you use in this account. Turbo Skimmer itself never sends anything: your
+screen and its text always stay on this PC, with or without these options. The options are an extra safety
+step.
 
-Each checkbox shows the current Windows values, including changes made by another tool.
-It is selected only when all its values match the table below.
-**Save** writes only changed boxes. **Cancel** writes nothing. **Restore defaults** leaves the privacy boxes unchanged.
-Before applying a selection, Turbo Skimmer saves the old values in `%AppData%\TurboSkimmer`.
-To undo an option, clear its box and click **Save**. This restores the saved values, including their original types.
-If no backup exists, it deletes the listed values and lets Windows use its defaults.
-A failed save leaves the window open with an error. A registry transaction prevents partly applied options.
+Each checkbox shows the current Windows values, including changes made by another tool. It is selected only
+when all its values match the table below. **Save** writes only changed boxes. **Cancel** writes nothing.
+**Restore defaults** leaves the privacy boxes unchanged. Before applying a selection, Turbo Skimmer saves the
+old values in `%AppData%\TurboSkimmer`. To undo an option, clear its box and click **Save**. This restores the
+saved values, including their original types. If no backup exists, it deletes the listed values and lets
+Windows use its defaults. A damaged backup file counts as no backup: Turbo Skimmer deletes the listed values
+and the damaged file, and writes one line in `errors.log`. A failed save leaves the window open with an error.
+A registry transaction prevents partly applied options.
 
-All paths below are under `HKEY_CURRENT_USER` (HKCU). All private values are `REG_DWORD`.
-Turbo Skimmer does not write HKLM, stop services, request administrator rights or show a UAC prompt.
+All paths below are under `HKEY_CURRENT_USER` (HKCU). All private values are `REG_DWORD`. Turbo Skimmer does
+not write HKLM, stop services, request administrator rights or show a UAC prompt.
 
 | Rule or option | Key path under HKCU | Value name | Private value |
 |---|---|---|---|
@@ -267,25 +271,32 @@ Turbo Skimmer does not write HKLM, stop services, request administrator rights o
 | Typing and writing | `Software\Microsoft\InputPersonalization` | `RestrictImplicitTextCollection` | `1` |
 | Typing and writing | `Software\Microsoft\InputPersonalization\TrainedDataStore` | `HarvestContacts` | `0` |
 
-**Open Windows diagnostic settings** opens `ms-settings:privacy-feedback`.
-Optional diagnostic data is a setting for the whole PC and needs administrator rights, so Turbo Skimmer does not change it.
-Turn off **Send optional diagnostic data** on that page.
-Privacy tools such as [O&O ShutUp10++](https://www.oo-software.com/en/shutup10)
-and [Win11Debloat](https://github.com/Raphire/Win11Debloat) also offer these Windows privacy settings.
-Their changes can cover more settings and use different scopes. You do not need either tool for Turbo Skimmer.
+**Open Windows diagnostic settings** opens `ms-settings:privacy-feedback`. Optional diagnostic data is a
+setting for the whole PC and needs administrator rights, so Turbo Skimmer does not change it. Turn off
+**Send optional diagnostic data** on that page. Privacy tools such as
+[O&O ShutUp10++](https://www.oo-software.com/en/shutup10) and
+[Win11Debloat](https://github.com/Raphire/Win11Debloat) also offer these Windows privacy settings. Their
+changes can cover more settings and use different scopes. You do not need either tool for Turbo Skimmer.
 
-Registry source check for T22:
+Sources for the registry values:
 
-- Microsoft documents `Disabled = 1` under HKCU in [WER Settings](https://learn.microsoft.com/en-us/windows/win32/wer/wer-settings).
-  That page lists `ExcludedApplications` as `REG_SZ`; T22 explicitly requires `TurboSkimmer.exe` as `REG_DWORD 1`.
+- Microsoft documents `Disabled = 1` under HKCU in
+  [WER Settings](https://learn.microsoft.com/en-us/windows/win32/wer/wer-settings). That page lists
+  `ExcludedApplications` as `REG_SZ`. But Windows' own function
   [WerAddExcludedApplication](https://learn.microsoft.com/en-us/windows/win32/api/werapi/nf-werapi-weraddexcludedapplication)
-  confirms that `FALSE` uses HKCU, but does not document the stored value type.
-- Microsoft's [VDI configuration guide](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-vdi-optimize-configuration)
-  links to the [VDOT default-user settings](https://github.com/The-Virtual-Desktop-Team/Virtual-Desktop-Optimization-Tool/blob/main/2009/ConfigurationFiles/DefaultUserSettings.json).
-  These list `RestrictImplicitInkCollection = 1`, `RestrictImplicitTextCollection = 1` and `HarvestContacts = 0` as DWORDs.
-  VDOT loads a user hive at a temporary mount; Turbo Skimmer uses only the current user's HKCU.
-- The exact `TailoredExperiencesWithDiagnosticDataEnabled` and `TIPC\Enabled` mappings could not be confirmed in Microsoft product documentation.
-  T22's specified mappings are used. Microsoft's [diagnostic data guide](https://learn.microsoft.com/en-us/windows/privacy/configure-windows-diagnostic-data-in-your-organization)
+  writes the program name as `REG_DWORD` 1 (tested on Windows 11, build 26200). Turbo Skimmer writes the same
+  value. With `FALSE`, that function uses HKCU. Its page does not document the stored value type.
+- Microsoft's
+  [VDI configuration guide](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-vdi-optimize-configuration)
+  links to the
+  [VDOT default-user settings](https://github.com/The-Virtual-Desktop-Team/Virtual-Desktop-Optimization-Tool/blob/main/2009/ConfigurationFiles/DefaultUserSettings.json).
+  These list `RestrictImplicitInkCollection = 1`, `RestrictImplicitTextCollection = 1` and
+  `HarvestContacts = 0` as DWORDs. VDOT loads a user hive at a temporary mount; Turbo Skimmer uses only the
+  current user's HKCU.
+- The exact `TailoredExperiencesWithDiagnosticDataEnabled` and `TIPC\Enabled` mappings could not be confirmed
+  in Microsoft product documentation. Turbo Skimmer writes both values as `REG_DWORD` 0 (see the table above).
+  Microsoft's
+  [diagnostic data guide](https://learn.microsoft.com/en-us/windows/privacy/configure-windows-diagnostic-data-in-your-organization)
   describes the related diagnostic-data features, but does not establish these two registry mappings.
 
 ## Known limits
@@ -403,11 +414,13 @@ The easy way:
 1. Right-click the tray icon and click **Exit**.
 2. Open a command prompt in the folder with `TurboSkimmer.exe` (in File Explorer, click the address bar, type
    `cmd` and press Enter).
-3. Run `TurboSkimmer.exe --uninstall`. A message confirms removal of its settings, start-with-Windows entry and crash report exclusion.
+3. Run `TurboSkimmer.exe --uninstall`. A message confirms removal of its settings, start-with-Windows entry
+   and crash report exclusion.
 4. Delete `TurboSkimmer.exe` (and its folder, if you made one).
 
-Uninstall prints: "The Windows privacy options stay. You can change them in Windows Settings, or clear the boxes in Turbo Skimmer before uninstalling."
-To restore the saved account values, clear the privacy boxes and save **before** uninstalling. Uninstall deletes their backup files.
+Uninstall prints: "The Windows privacy options stay. You can change them in Windows Settings, or clear the
+boxes in Turbo Skimmer before uninstalling." To restore the saved account values, clear the privacy boxes and
+save **before** uninstalling. Uninstall deletes their backup files.
 
 By hand:
 

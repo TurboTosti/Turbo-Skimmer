@@ -1,3 +1,4 @@
+using System.IO;
 using TurboSkimmer.Diagnostics;
 
 namespace TurboSkimmer.Privacy;
@@ -24,6 +25,7 @@ internal sealed class PrivacySession(IPrivacyRegistry registry, IPrivacyBackupSt
             if (_initial.SequenceEqual(selected)) return null;
 
             using IPrivacyTransaction transaction = registry.BeginTransaction();
+            List<(PrivacyOption Option, string ErrorType)> invalidBackups = [];
             for (int i = 0; i < selected.Count; i++)
             {
                 if (_initial[i] == selected[i]) continue;
@@ -34,13 +36,14 @@ internal sealed class PrivacySession(IPrivacyRegistry registry, IPrivacyBackupSt
                     old = option.Settings.Select(transaction.Read).ToArray();
                     backup.Save(option, old);
                 }
-                else old = backup.Load(option);
+                else old = LoadBackup(option, invalidBackups);
 
                 foreach (PrivacyWrite write in PrivacyOptions.Plan(option, _initial[i], selected[i], old))
                     transaction.Write(write);
             }
             transaction.Commit();
             _initial = selected.ToArray();
+            foreach ((PrivacyOption option, string errorType) in invalidBackups) RemoveInvalidBackup(option, errorType);
             return null;
         }
         catch (Exception error)
@@ -48,5 +51,39 @@ internal sealed class PrivacySession(IPrivacyRegistry registry, IPrivacyBackupSt
             log.Write("Could not save Windows privacy options.", error);
             return SaveError;
         }
+    }
+
+    /// <summary>
+    /// A bad backup file counts as no backup, so clearing the box deletes the option's values. The file stays
+    /// until the commit, so a failed save leaves everything as it was.
+    /// </summary>
+    private PrivacyValue?[]? LoadBackup(PrivacyOption option, List<(PrivacyOption, string)> invalidBackups)
+    {
+        try
+        {
+            return backup.Load(option);
+        }
+        catch (InvalidPrivacyBackupException error)
+        {
+            invalidBackups.Add((option, error.ErrorType));
+            return null;
+        }
+    }
+
+    /// <summary>Runs after the commit, so it never fails the save. The log line has no file content (R17).</summary>
+    private void RemoveInvalidBackup(PrivacyOption option, string errorType)
+    {
+        string result = "deleted the file";
+        try
+        {
+            backup.Delete(option);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            result = "could not delete the file (" + error.GetType().Name + ")";
+        }
+
+        log.Write($"The privacy backup of option {option.Id} was not valid ({errorType}). " +
+            $"Turbo Skimmer removed the option's values without it and {result}.");
     }
 }

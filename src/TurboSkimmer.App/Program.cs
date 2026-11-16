@@ -4,6 +4,7 @@ using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Interop;
 using TurboSkimmer.Startup;
 using TurboSkimmer.Settings;
+using TurboSkimmer.Privacy;
 
 namespace TurboSkimmer;
 
@@ -29,8 +30,11 @@ internal static class Program
 
         if (args.Length > 0 && args[0] == "--uninstall")
         {
-            var uninstaller = new Uninstaller(Path.GetDirectoryName(SettingsStore.DefaultPath())!, new AutoStart());
+            var uninstaller = new Uninstaller(Path.GetDirectoryName(SettingsStore.DefaultPath())!, new AutoStart(),
+                removeCrashExclusion: new CrashReportPrivacy(new PrivacyRegistry()).RemoveExclusion);
             UninstallResult result = uninstaller.Run();
+            Native.AttachConsole(Native.AttachParentProcess);
+            Console.WriteLine(Uninstaller.PrivacyNotice);
             MessageBox.Show(result.Message, ProductInfo.DisplayName, MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
             return result.Success ? 0 : 1;
@@ -112,6 +116,7 @@ internal static class Program
     /// <param name="autostart">True for <c>--autostart</c>: a second instance then ends without a message.</param>
     private static int RunTrayApp(bool autostart)
     {
+        new CrashReportPrivacy(new PrivacyRegistry()).EnsureExcluded(new ErrorLog(ErrorLog.DefaultPath()));
         using SingleInstance? instance = SingleInstance.TryAcquire(SingleInstance.AppMutexName);
         if (instance is null)
         {

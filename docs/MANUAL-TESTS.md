@@ -213,6 +213,27 @@ Use `release-artifacts\TurboSkimmer-0.2.2-win-x64.zip`. Start with the older ver
 - T24: Exit Turbo Skimmer. On a PC with the .NET 10 Desktop Runtime x64, extract the requires-dotnet10 zip to another folder. Start `TurboSkimmer.exe`. The tray icon appears.
 - T24: In each extracted folder, open a command prompt and run `TurboSkimmer.exe --version`. Both print the version in the zip name.
 - T24: Only if a PC without the .NET 10 Desktop Runtime is available, start the requires-dotnet10 exe there. A Windows message says "You must install or update .NET to run this application." If no .NET installation is found, it says "You must install .NET Desktop Runtime to run this application." The tray icon does not appear. Install the .NET 10 Desktop Runtime x64 from the README link, then start the exe. The tray icon appears.
+## T22 Privacy options and Windows crash reports
+
+- T22: Start Turbo Skimmer. Press Win+R, type `regedit`, and press Enter. Paste `HKEY_CURRENT_USER\Software\Microsoft\Windows\Windows Error Reporting\ExcludedApplications` into the address bar and press Enter.
+  The right pane shows `TurboSkimmer.exe`, type `REG_DWORD`, and data `0x00000001 (1)`.
+- T22: Open Settings on a 1366x768 screen at 100% scale. Scroll to Privacy. Save, Cancel and Restore defaults stay visible.
+- T22: Read the warning above the boxes. It says the options affect every program in your whole Windows account.
+  It also says your screen and its text stay on this PC, with or without these extra options.
+- T22: Open the README Privacy table. Press Win+R, type `regedit`, and press Enter.
+  For each account option, enter `HKEY_CURRENT_USER\` followed by its table path in the Registry Editor address bar.
+  Press Enter. Find each listed value in the right pane. Write down its name, type and data, or record "missing".
+  Change each box separately in Turbo Skimmer Settings and save. In Registry Editor, press F5 at each path to refresh.
+  Only that option's values change to the private values in the table.
+  Reopen Settings. Each selected box has all its private values. No UAC prompt appears.
+- T22: Change the same values with another privacy tool. Reopen Settings. The boxes show the current values.
+  If only some typing and writing values are private, that box is clear.
+- T22: Change a privacy box, then click Restore defaults. Its selection stays. Click Cancel. No Windows privacy value changes.
+- T22: Select a box and save. Restart Turbo Skimmer, clear that box and save. Its original values and types return.
+  Values that were missing are missing again. If no backup exists, clearing a box deletes its listed values.
+- T22: Click Open Windows diagnostic settings. Windows opens Diagnostics & feedback. Read the hint about optional diagnostic data and administrator rights.
+- T22: Exit Turbo Skimmer and run `TurboSkimmer.exe --uninstall` in a disposable account. The app exclusion disappears.
+  The account privacy values stay. The console and message explain how to undo them.
 
 ## Final review (manager)
 - Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.

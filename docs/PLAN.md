@@ -416,10 +416,24 @@ text do not agree, do what the note says.
   | portable | 89.34 MiB | 248.1 MiB | self-contained | 375 ms | 820 ms (median) |
   | requires-dotnet10 | 6.51 MiB | 26.34 MiB | framework-dependent | 517 ms | 1041 ms (median; 939–1092) |
 
-  - The requires-dotnet10 build is slower. One run gave the self-test warning (above 1000 ms). T23: say in the
-    README that the portable zip starts faster.
+  - In this run, the requires-dotnet10 build was slower. One run gave the self-test warning (above 1000 ms).
+    The T23 review replaced the speed sentence for the README: see "T23 review decisions" below.
 - **T23: a Claude worker (the user, Q3, 2026-11-16).** T23 moved from Codex to worker-devops. The Codex attempt
   is dropped. The worker runs `check.sh` and `package.ps1` on Windows outside a sandbox.
   - The T23 report gives the Windows test counts and both self-test results.
   - The reviewer accepts no `SKIPPED: the registry is not accessible` line and no `SKIPPED: screen capture` line.
   - The README Esc fix and the last "Final review (manager)" section are already in `development`. Keep them.
+- **T23 review decisions (manager, 2026-11-16).**
+  - Speed: `README.md` makes no speed claim about the two zips. This replaces the old T24 note "say in the
+    README that the portable zip starts faster".
+    - On an idle PC, 10 fresh runs per build gave first-pipeline medians of 231 ms (requires-dotnet10) and
+      306 ms (portable). These numbers exclude the process start, the capture and the display.
+    - The T24 run was under load from other agents. The data does not support a claim either way.
+    - The T23 README has no speed sentence. Keep it so. `package.ps1` needs no new run for this.
+  - CaptureExclusionTests: the Windows session was locked during the T23 runs. The test printed
+    "SKIPPED: one capture took N ms, so Windows composes almost no new frames now (is the display off?)".
+    - The reviewer accepts this line for T23 only if T23 changes no file in `src/` or `tests/`.
+    - The capture exclusion code is the same as in 0.2.2, where this test ran its assertions.
+    - The manager runs CaptureExclusionTests at the final review, with the session unlocked.
+  - The 17 Windows test failures in one T23 run (`PackagePart.IsStreamClosed` in `SettingsWindow.xaml`) are not
+    a T23 problem. T26 fixes this test race. T23 does not wait for T26.

@@ -235,6 +235,35 @@ Use `release-artifacts\TurboSkimmer-0.2.2-win-x64.zip`. Start with the older ver
 - T22: Exit Turbo Skimmer and run `TurboSkimmer.exe --uninstall` in a disposable account. The app exclusion disappears.
   The account privacy values stay. The console and message explain how to undo them.
 
+## T23 Release 0.2.3 (privacy options)
+
+Use `release-artifacts\TurboSkimmer-0.2.3-win-x64-portable.zip`.
+Start with version 0.2.2 or older installed and running, with **Start with Windows** on.
+
+- T23: In the older version, open Settings. Record the hotkeys, bold ratio, font, fade, fade strength,
+  OCR language, what to read, dim and dim strength. Also record the **Live mode** check mark in the tray menu.
+  Version 0.1.0 has no fade settings: expect fade off and fade strength 40% after the update.
+  Versions 0.1.0 and 0.2.0 have no live mode switch: expect live mode off after the update. Click **Cancel**.
+- T23: Right-click the tray icon and click **Exit**. Extract the portable zip.
+  Replace the old `TurboSkimmer.exe` with the new file. If Windows asks, click **Replace the file in the destination**.
+  Windows replaces it without a "file in use" message.
+- T23: Open a command prompt in that folder. Run `TurboSkimmer.exe --version`.
+  You see `0.2.3` (it can appear after the next prompt line).
+- T23: Double-click the new `TurboSkimmer.exe`. The tray icon appears within a few seconds.
+  No bold text appears by itself. No message about a setting changed to an allowed value appears.
+- T23: Open Settings. The recorded values stay unchanged; settings absent from the older version have the defaults stated above.
+  The live mode box and tray check mark agree. Click **Cancel**.
+- T23: Sign out of Windows and sign in again. The tray icon appears.
+  In Task Manager, open **Details**. Right-click `TurboSkimmer.exe` and select **Properties**, then **Details**.
+  **Product version** is `0.2.3`.
+- T23: Open Settings and scroll to Privacy. Compare the boxes with the account values in the README Privacy table.
+  Use Registry Editor as described in T22. Each box is selected only when all its values match the table.
+  On a PC without these account option values, all three boxes are clear. Click **Cancel**.
+- T23: Exit Turbo Skimmer. On a PC with the .NET 10 Desktop Runtime x64, extract
+  `release-artifacts\TurboSkimmer-0.2.3-win-x64-requires-dotnet10.zip` to another folder.
+  Start its `TurboSkimmer.exe`. The tray icon appears. Exit Turbo Skimmer and run `TurboSkimmer.exe --version`
+  from a command prompt in that folder. You see `0.2.3`.
+
 ## T25 Privacy follow-ups: a damaged backup file
 
 - T25: This test deletes the value of one account option. Press Win+R, type `regedit`, and press Enter. Go to

@@ -399,3 +399,14 @@ text do not agree, do what the note says.
   - T23 starts after T24 and T25 are merged. In the Codex sandbox, the registry tests print
     `SKIPPED: the registry is not accessible`; that is correct there. The manager's final review runs the
     Windows tests outside the sandbox and accepts no such SKIPPED line.
+- **T24 evidence (manager, 2026-11-16).** The T24 commit 7c31110 merges into `development` (b287bdb) without
+  a conflict. On that merge, the manager ran `package.ps1` outside the sandbox: exit 0 in 3.4 min. Tests:
+  Core 816/816, Windows 472/472. Both self-test reports end with `Result: PASS`.
+
+  | Build | Zip | Exe | Host mode | First pipeline | Speed total (3 runs) |
+  |-------|-----|-----|-----------|----------------|----------------------|
+  | portable | 89.34 MiB | 248.1 MiB | self-contained | 375 ms | 820 ms (median) |
+  | requires-dotnet10 | 6.51 MiB | 26.34 MiB | framework-dependent | 517 ms | 1041 ms (median; 939–1092) |
+
+  - The requires-dotnet10 build is slower. One run gave the self-test warning (above 1000 ms). T23: say in the
+    README that the portable zip starts faster.

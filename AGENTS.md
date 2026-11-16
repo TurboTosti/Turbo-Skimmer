@@ -187,7 +187,7 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 | `src/TurboSkimmer.App/Tray/TrayIcon.cs` | T7 creates it. T8, T9, T10 each add their part in their own method; T17 changes the Live mode item. Do not reformat the file. |
 | `src/TurboSkimmer.App/Overlay/OverlayController.cs` | T7, then T10, then T13, then T14, then T17, then T20. |
 | `src/TurboSkimmer.App/Overlay/OverlayRenderer.cs` | T6, then T11, then T15. |
-| `README.md` | T1 (skeleton), T12 (full text). T14, T15, T17, T20 and T22 each change only the parts about their feature. T16, T18, T21 and T23: version and zip names, the update steps. T24: the two zips ("What you need", "Install and start", "Update to a new version", "Build from source"). Others: put README notes in the hand-in report. |
+| `README.md` | T1 (skeleton), T12 (full text). T14, T15, T17, T20 and T22 each change only the parts about their feature. T16, T18, T21 and T23: version and zip names, the update steps. T24: the two zips ("What you need", "Install and start", "Update to a new version", "Build from source"). T25: only the T22 privacy and uninstall lines (wrap, source wording; docs/PLAN.md notes). Others: put README notes in the hand-in report. |
 | `docs/MANUAL-TESTS.md` | Every task, only in its own section. |
 | `AGENTS.md`, `docs/PLAN.md` | The manager. T1 and T12 may edit "Build and test" and "Pitfalls". T24 may edit the release-zip bullets in "Build and test" and the release bullets in "Pitfalls". |
 

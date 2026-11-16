@@ -396,6 +396,14 @@ text do not agree, do what the note says.
     `src/` and `tests/` are the same as at f7594e9.
   - T25 (a Claude worker) does the other review cleanups: the HKCU handle, the corrupt backup file, and a
     SKIPPED path for registry tests in a sandbox.
+  - T25 also fixes the T22 text in `README.md` (T22 attempt 3 did not do it; T22 review, 2026-11-16):
+    - Wrap the new T22 lines (the Privacy section and the uninstall lines) at about 110 characters, like the
+      rest of the file. Do not wrap table rows or long links.
+    - User text must not quote task wording. Replace "T22 explicitly requires `TurboSkimmer.exe` as
+      `REG_DWORD 1`" with the tested fact: Windows' own `WerAddExcludedApplication` writes `REG_DWORD` 1.
+      Replace "T22's specified mappings are used" with a plain statement of the values that Turbo Skimmer
+      writes.
+    - Change no other README part.
   - T23 starts after T24 and T25 are merged. In the Codex sandbox, the registry tests print
     `SKIPPED: the registry is not accessible`; that is correct there. The manager's final review runs the
     Windows tests outside the sandbox and accepts no such SKIPPED line.

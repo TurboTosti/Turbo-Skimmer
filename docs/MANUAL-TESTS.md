@@ -207,6 +207,13 @@ Use `release-artifacts\TurboSkimmer-0.2.2-win-x64.zip`. Start with the older ver
 - T21: Summary line. Press Esc. Open `%AppData%\TurboSkimmer\errors.log` (Win+R, `notepad %AppData%\TurboSkimmer\errors.log`). The last line has `Live mode summary:` after the date and time, and ends with `the user stopped it.`. The time after `first frame after` is under 1000 ms, and `first stable frame after` has the same time. The number before `small changes` is more than 0. The line has only numbers and times. If one of these is not true, copy the line into your report.
 - T21: Switch off. Press Ctrl+Alt+Shift+B. The check mark goes away, and the tooltip shows the hotkey again. Press Ctrl+Alt+B: one still bold picture shows. A click or a scroll closes it, as in the older version.
 
+## T24 Two release zips: portable and requires .NET 10
+
+- T24: Exit Turbo Skimmer. Extract the portable zip to its own folder and start `TurboSkimmer.exe`. The tray icon appears.
+- T24: Exit Turbo Skimmer. On a PC with the .NET 10 Desktop Runtime x64, extract the requires-dotnet10 zip to another folder. Start `TurboSkimmer.exe`. The tray icon appears.
+- T24: In each extracted folder, open a command prompt and run `TurboSkimmer.exe --version`. Both print the version in the zip name.
+- T24: Only if a PC without the .NET 10 Desktop Runtime is available, start the requires-dotnet10 exe there. A Windows message says "You must install or update .NET to run this application." If no .NET installation is found, it says "You must install .NET Desktop Runtime to run this application." The tray icon does not appear. Install the .NET 10 Desktop Runtime x64 from the README link, then start the exe. The tray icon appears.
+
 ## Final review (manager)
 - Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
 - Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).

@@ -38,17 +38,22 @@ bash scripts/ci/check.sh
 - Run from source: `dotnet run --project src/TurboSkimmer.App`.
 - Version: `TurboSkimmer.exe --version` prints the version (from `Directory.Build.props`) and exits 0.
 - Self-test (no window, no screen capture, T6): `dotnet run --project src/TurboSkimmer.App -- --self-test`.
-- Release zip (Windows only, from cmd or PowerShell in the repository root):
+- Release zips (Windows only, from cmd or PowerShell in the repository root):
   `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1`.
-  - It runs both test projects (Release, a TRX counter check like `check.sh`), then publishes a self-contained
-    single-file `TurboSkimmer.exe` for win-x64 into a temp folder.
-  - It checks that the publish folder holds only `TurboSkimmer.exe` and that the .NET host starts it as a
-    self-contained app. Then it runs `--version` (must print the version) and `--self-test --report`
-    (must exit 0), each with a timeout of 180 s.
-  - Output: `release-artifacts/TurboSkimmer-<version>-win-x64.zip` (`TurboSkimmer.exe` and `README.md`) and
-    `release-artifacts/TurboSkimmer-<version>-self-test.txt`. `release-artifacts/` is git-ignored.
+  - It runs both test projects (Release, a TRX counter check like `check.sh`). It publishes two win-x64 single-file builds.
+  - Each publish folder must contain only `TurboSkimmer.exe`. Host traces must show self-contained mode for portable,
+    and framework-dependent mode with Microsoft.WindowsDesktop.App 10.x for requires-dotnet10.
+  - Each exe must print the version with `--version`. Each `--self-test --report` must exit 0 and end with `Result: PASS`.
+    Each process has a timeout of 180 s. Three self-tests per build give timing medians, each with fresh extraction.
+  - Output: `release-artifacts/TurboSkimmer-<version>-win-x64-portable.zip` and
+    `release-artifacts/TurboSkimmer-<version>-win-x64-requires-dotnet10.zip`. Each contains only `TurboSkimmer.exe` and `README.md`.
+  - Reports: `release-artifacts/TurboSkimmer-<version>-portable-self-test.txt` and
+    `release-artifacts/TurboSkimmer-<version>-requires-dotnet10-self-test.txt`. `release-artifacts/` is git-ignored.
+  - Before tests, it removes these four files for the current version, plus the old single zip and report names.
   - Any failure gives exit code 1. The version comes from `Directory.Build.props`.
   - The first run needs the network: it downloads the win-x64 runtime packs and the ReadyToRun compiler.
+    The build PC also needs the .NET 10 Desktop Runtime x64 to test the requires-dotnet10 build.
+  - Test release-script failure handling: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.Tests.ps1`.
 - Namespaces: the root namespace of Core and App is `TurboSkimmer`, so a folder gives `TurboSkimmer.<Folder>`
   (for example `TurboSkimmer.Overlay`). The WPF application class is `TurboSkimmer.App`.
 
@@ -148,17 +153,23 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 - **Test hotkeys in parallel (T12 finding).** xunit runs test classes in parallel. Two classes that register the
   same hotkey make each other fail. Give each class its own keys, or put the classes in one collection
   (`HotkeyCollection` holds the classes that use Ctrl+Alt+Win+F13..F22).
-- **Release publish settings (T12 measurement).** `package.ps1` publishes with `PublishReadyToRun=true` and
-  `EnableCompressionInSingleFile=false`. This gave the fastest first overlay: 323 ms for the first pipeline,
-  against 347 to 408 ms for the other three variants. Compression adds 60 to 340 ms to each start. The exe is
-  about 250 MB; the zip is about 90 MB. Do not trim: WPF does not support trimming.
+- **Release publish settings (T12, T24 measurements).** Both builds use `PublishReadyToRun=true` and
+  `EnableCompressionInSingleFile=false`. T24 measured the dependent first pipeline at 396 ms with ReadyToRun,
+  versus 430 ms without it (medians of three fresh processes). T12 found that compression slows starts.
+  `TurboSkimmer-<version>-win-x64-portable.zip` is about 89.3 MiB; its exe is about 248.1 MiB.
+  `TurboSkimmer-<version>-win-x64-requires-dotnet10.zip` is about 6.5 MiB; its exe is about 26.3 MiB.
+  These sizes are from version 0.2.2. Do not trim: WPF does not support trimming.
 - **Publish settings stay in the script (T12).** Keep every publish setting in `package.ps1`, in one place. Do
   not put `RuntimeIdentifier` or `SelfContained` in a project file: a RuntimeIdentifier makes the offline Linux
   check restore win-x64 runtime packs that the image does not have. `package.ps1` uses `--artifacts-path` in a
   temp folder, so the publish build does not touch `bin/` and `obj/` of the source tree.
-- **Single-file extraction (T12).** With `IncludeNativeLibrariesForSelfExtract`, the exe unpacks the WPF native
+- **Framework-dependent publish (T24, SDK 10.0.203).** With `PublishSingleFile=true`, `--self-contained false`
+  alone still produced a self-contained exe here. Set `SelfContained` and `PublishSelfContained` explicitly in `package.ps1`.
+  Check the real host trace; the publish command alone does not prove the runtime mode.
+- **Single-file extraction (T12, T24).** With `IncludeNativeLibrariesForSelfExtract`, the portable exe unpacks the WPF native
   DLLs (about 8 MB) to `%TEMP%\.net\TurboSkimmer\<hash>` at the first start of each build. `package.ps1` sets
-  `DOTNET_BUNDLE_EXTRACT_BASE_DIR` to its temp folder for its own runs.
+  `DOTNET_BUNDLE_EXTRACT_BASE_DIR` to a fresh temp subfolder for each measured run. It does not clear the OS file cache.
+  The requires-dotnet10 build uses WPF from the installed Desktop Runtime.
 - **Windows PowerShell 5.1 in scripts (T12).** With `$ErrorActionPreference = 'Stop'`, one stderr line of a
   native command can stop the script when the output is redirected: run native commands through
   `Invoke-Native` (it checks `$LASTEXITCODE`). `Start-Process -ArgumentList` does not quote arguments with

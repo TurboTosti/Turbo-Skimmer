@@ -34,18 +34,29 @@ Turbo Skimmer uses no network and never saves a screenshot.
   To see your version, press Win+R, type `winver` and press Enter.
 - A text recognition (OCR) language for the language of your text. Most Windows languages include one, so
   you usually have it already. If not, see [No OCR language](#no-ocr-language).
-- About 300 MB of free disk space.
-- You do not need to install .NET or anything else. Everything is in `TurboSkimmer.exe`.
+- Choose the **portable** zip if you are not sure. It needs about 300 MB of free disk space.
+  It includes .NET, so you do not need to install any extra software.
+- The smaller **requires-dotnet10** zip needs the **.NET 10 Desktop Runtime x64**.
+  Get it from [Microsoft](https://dotnet.microsoft.com/download/dotnet/10.0).
+  Choose **.NET Desktop Runtime**, **Windows**, **x64**. The plain .NET Runtime does not include desktop support.
 
 ## Install and start
 
-1. Download the zip file `TurboSkimmer-0.2.2-win-x64.zip` (version 0.2.2).
+1. Download one zip for version 0.2.2:
+   - `TurboSkimmer-0.2.2-win-x64-portable.zip`: choose this for use without an extra .NET installation.
+   - `TurboSkimmer-0.2.2-win-x64-requires-dotnet10.zip`: choose this smaller download if you have the
+     [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0), or want to install it.
 2. Right-click the zip file and click **Extract All**. Choose a folder that you keep, for example a new
    folder `Turbo Skimmer` in your Documents folder.
 3. Open that folder and double-click `TurboSkimmer.exe`.
    - If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. Windows shows
      this message for programs that it does not know yet.
    - The first start can take a few seconds.
+   - If the required runtime is missing, a Windows message says:
+     "You must install or update .NET to run this application."
+     If no .NET installation is found, it says "You must install .NET Desktop Runtime to run this application."
+     Install the .NET 10 Desktop Runtime x64 from Microsoft, then start the exe again.
+     You can also use the portable zip instead.
 4. Find the Turbo Skimmer icon in the notification area of the taskbar, next to the clock: a white **B** on an
    indigo badge. If you do not see it, click the small arrow (**^**) next to the clock. To keep the icon
    visible, drag it from there to the taskbar.
@@ -58,7 +69,10 @@ To start Turbo Skimmer each time you sign in to Windows, turn on **Start with Wi
 ### Update to a new version
 
 1. Right-click the tray icon and click **Exit**. Windows cannot replace `TurboSkimmer.exe` while it runs.
-2. Extract the new zip file. Put the new `TurboSkimmer.exe` in place of the old one (click **Replace the
+2. Choose the new portable zip, or the requires-dotnet10 zip if you have the .NET 10 Desktop Runtime x64.
+   For version 0.2.2, these are `TurboSkimmer-0.2.2-win-x64-portable.zip` and
+   `TurboSkimmer-0.2.2-win-x64-requires-dotnet10.zip`. You can change between the two builds at each update.
+   Extract the zip file. Put the new `TurboSkimmer.exe` in place of the old one (click **Replace the
    file in the destination** if Windows asks).
 3. Double-click the new `TurboSkimmer.exe`. To see the version, open a command prompt in that folder and
    run `TurboSkimmer.exe --version`.
@@ -66,7 +80,7 @@ To start Turbo Skimmer each time you sign in to Windows, turn on **Start with Wi
 Your settings stay: they are in `%AppData%\TurboSkimmer`, not next to the exe. New settings get their default
 values. If **Start with Windows** is on, Turbo Skimmer updates the start-up entry each time it starts, so the
 entry points to the new exe, also in another folder. The first start of the new version can take a few
-seconds longer: it unpacks its own helper files to `%TEMP%\.net\TurboSkimmer`.
+seconds longer with the portable build: it unpacks its own helper files to `%TEMP%\.net\TurboSkimmer`.
 
 ## How to use it
 
@@ -208,7 +222,7 @@ Turbo Skimmer again. If a value in the file is not valid, Turbo Skimmer uses an 
   - While it saves the settings, Turbo Skimmer writes a short-lived `.tmp` file next to `settings.json`.
 - **Start with Windows** adds the value `TurboSkimmer` to your Windows start-up list
   (`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`).
-- The first time that a version of Turbo Skimmer starts, it unpacks a few helper files (parts of Windows
+- The first time that a portable version of Turbo Skimmer starts, it unpacks a few helper files (parts of Windows
   Presentation Foundation, no data) to `%TEMP%\.net\TurboSkimmer`.
 
 ## Known limits
@@ -354,17 +368,31 @@ bash scripts/ci/check.sh
 The check stops with an error and a non-zero exit code when something fails. To run the same check as the
 build server (Linux, offline, needs Docker): `bash scripts/ci/check-in-docker.sh`.
 
-Make the release zip (from cmd or PowerShell in the repository folder):
+Make both release zips (from cmd or PowerShell in the repository folder):
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1
 ```
 
-The script runs the tests, publishes one self-contained `TurboSkimmer.exe`, runs it with `--version` and
-`--self-test`, and makes `release-artifacts\TurboSkimmer-<version>-win-x64.zip` (`TurboSkimmer.exe` and this
-README). It also writes the self-test report `release-artifacts\TurboSkimmer-<version>-self-test.txt`. The
-first run needs the internet, to download the Windows runtime packages. The version is in
-`Directory.Build.props` (now 0.2.2, so the zip is `TurboSkimmer-0.2.2-win-x64.zip`).
+The script runs both test projects and publishes two single-file builds from the same source and version.
+It checks each build's runtime mode, `--version`, and `--self-test`. Each zip contains only `TurboSkimmer.exe`
+and this README. Files appear in `release-artifacts\`:
+
+- `TurboSkimmer-0.2.2-win-x64-portable.zip`
+- `TurboSkimmer-0.2.2-win-x64-requires-dotnet10.zip`
+- `TurboSkimmer-0.2.2-portable-self-test.txt`
+- `TurboSkimmer-0.2.2-requires-dotnet10-self-test.txt`
+
+The version comes from `Directory.Build.props` (now 0.2.2). The script removes old artifacts for that version,
+including the old zip name without a build type. Both reports must end with `Result: PASS`.
+Any failed check stops the script with exit code 1. The first run needs the internet for Windows runtime packages.
+The build PC needs the .NET 10 Desktop Runtime x64 to check the requires-dotnet10 build.
+The script prints exe and zip sizes, plus medians from three self-test processes per build.
+Each process uses a fresh extraction folder. The OS file cache is not cleared.
+The first pipeline time is OCR, layout and rendering of the first synthetic page, after the self-test's OCR warm-up.
+The Speed total measures the later, warm 2560x1440 pipeline. Neither measurement includes capture or a visible overlay.
+
+Check release-script failure handling: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.Tests.ps1`.
 
 Run from source: `dotnet run --project src/TurboSkimmer.App`.
 

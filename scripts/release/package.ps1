@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds the Turbo Skimmer release zip: release-artifacts\TurboSkimmer-<version>-win-x64.zip.
+    Builds the portable and requires-dotnet10 release zips from one source version.
 
 .DESCRIPTION
     Run it from cmd or PowerShell in the repository root (Windows PowerShell 5.1 or newer):
@@ -11,27 +11,27 @@
       1. Check that dotnet exists. Read the version from Directory.Build.props.
       2. Delete the old artifacts of this version in release-artifacts\.
       3. Run the tests of both test projects (Release). A failed test or a project with zero tests fails.
-      4. Publish TurboSkimmer.exe to a temp folder: self-contained, one file, win-x64.
+      4. Publish two win-x64 single files: self-contained and framework-dependent.
       5. Check that the publish folder holds only TurboSkimmer.exe.
-      6. Check that the exe starts as a self-contained app (it needs no installed .NET runtime).
+      6. Check each host mode. The dependent build must resolve WindowsDesktop.App 10.x.
       7. Run "TurboSkimmer.exe --version" and "TurboSkimmer.exe --self-test --report <file>".
-      8. Zip TurboSkimmer.exe and README.md. Print the zip path and size.
+      8. Zip each TurboSkimmer.exe with README.md. Print paths, sizes and three-run timing medians.
 
     Every native command has its exit code checked. Any failure stops the script with exit code 1.
     The script deletes its temp folder at the end, also after a failure.
 
 .NOTES
-    Publish settings (T12 measurement, 2026-11-14, Windows 11, SDK 10.0.203, 6 self-test runs per variant):
+    T24 measurement, 2026-11-15, Windows 11, SDK 10.0.203, runtime 10.0.7, version 0.2.2:
+      Build                 ReadyToRun  exe MiB  zip MiB  first pipeline ms  Speed total ms
+      portable              on          248.10   89.34       574                968
+      requires-dotnet10     on           26.34    6.51       396                923
+      dependent comparison  off          25.90    6.30       430                941
 
-      Compression  ReadyToRun  exe size  start (--version)  first pipeline (OCR+layout+render, cold)
-      off          off         191 MB     55 ms             408 ms
-      on           off          78 MB    135 ms             406 ms
-      off          on          248 MB     76 ms             323 ms   <- used
-      on           on           95 MB    412 ms             347 ms
-
-    ReadyToRun gives the fastest first overlay, because less code needs the JIT on the first hotkey press.
-    Compression makes every start slower: the runtime unpacks each assembly when it loads it. The zip
-    compresses the exe anyway. WPF does not support trimming, so the publish does not trim.
+    Times are medians of three fresh processes, each with a fresh extraction folder. The OS cache stays.
+    First pipeline = OCR + layout + render of the first 1280x720 self-test page, after OCR warm-up.
+    Speed total = the later, warm 2560x1440 pipeline. Neither includes startup, capture or display.
+    ReadyToRun stays on for both builds. It reduced the dependent build's first pipeline by 34 ms here.
+    Compression stays off (T12 measured slower starts). The zip compresses the exe. WPF does not support trimming.
 #>
 [CmdletBinding()]
 param()
@@ -129,7 +129,7 @@ function Invoke-Exe {
 
     try {
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        $process = Start-Process -FilePath $Exe -ArgumentList $argumentString -PassThru -NoNewWindow `
+        $process = Start-Process -FilePath $Exe -ArgumentList $argumentString -PassThru -WindowStyle Hidden `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         # Windows PowerShell 5.1 loses the exit code unless the script reads the handle while the process runs.
         $null = $process.Handle
@@ -206,15 +206,19 @@ function Invoke-Tests {
     }
 }
 
-function Invoke-Publish([string] $PublishDir) {
+function Invoke-Publish([string] $PublishDir, [bool] $SelfContained, [bool] $ReadyToRun = $true) {
     # --artifacts-path keeps the publish build out of the bin and obj folders of the source tree.
+    # SDK 10.0.203 infers self-contained publishing for PublishSingleFile despite --self-contained false.
+    $contained = $SelfContained.ToString().ToLowerInvariant()
     Invoke-Native -FilePath 'dotnet' -Arguments @(
-        'publish', $AppProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+        'publish', $AppProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', $contained,
+        "-p:SelfContained=$contained", "-p:PublishSelfContained=$contained",
         '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=none',
-        '-p:PublishReadyToRun=true', '-p:EnableCompressionInSingleFile=false',
-        '--artifacts-path', (Join-Path $WorkDir 'build'), '-o', $PublishDir, '--nologo', '--disable-build-servers')
+        "-p:PublishReadyToRun=$($ReadyToRun.ToString().ToLowerInvariant())", '-p:EnableCompressionInSingleFile=false',
+        '-p:PublishTrimmed=false',
+        '--artifacts-path', (Join-Path $PublishDir 'build'), '-o', (Join-Path $PublishDir 'publish'), '--nologo', '--disable-build-servers')
 
-    $items = @(Get-ChildItem -LiteralPath $PublishDir -Force)
+    $items = @(Get-ChildItem -LiteralPath (Join-Path $PublishDir 'publish') -Force)
     $names = @($items | ForEach-Object { $_.Name })
     if ($items.Count -ne 1 -or $names[0] -ne $ExeName -or $items[0].PSIsContainer) {
         throw "The publish folder must hold only $ExeName. It holds: $($names -join ', ')"
@@ -225,23 +229,29 @@ function Invoke-Publish([string] $PublishDir) {
     return $exe
 }
 
-function Test-SelfContained([string] $Exe, [hashtable] $Environment) {
+function Test-HostMode([string] $Exe, [hashtable] $Environment, [bool] $SelfContained) {
     # The .NET host trace says how the exe starts. A framework-dependent exe needs an installed .NET runtime.
-    $trace = Join-Path $WorkDir 'host-trace.txt'
+    $trace = Join-Path $WorkDir ('host-trace-' + [guid]::NewGuid().ToString('N') + '.txt')
     $traceEnvironment = $Environment.Clone()
-    $traceEnvironment['COREHOST_TRACE'] = '1'
-    $traceEnvironment['COREHOST_TRACEFILE'] = $trace
+    $traceEnvironment['DOTNET_HOST_TRACE'] = '1'
+    $traceEnvironment['DOTNET_HOST_TRACEFILE'] = $trace
+    $traceEnvironment['DOTNET_HOST_TRACE_VERBOSITY'] = '4'
     $run = Invoke-Exe -Exe $Exe -Arguments @('--version') -Environment $traceEnvironment
     if ($run.ExitCode -ne 0) { throw "$ExeName --version (with a host trace) failed with exit code $($run.ExitCode)." }
     if (-not (Test-Path -LiteralPath $trace)) { throw "The .NET host wrote no trace to $trace." }
 
     $text = [IO.File]::ReadAllText($trace)
-    if ($text -notmatch 'Executing as a self-contained app') {
-        throw "$ExeName does not start as a self-contained app. It would need an installed .NET runtime. Host trace: $trace"
+    $mode = if ($SelfContained) { 'self-contained' } else { 'framework-dependent' }
+    $otherMode = if ($SelfContained) { 'framework-dependent' } else { 'self-contained' }
+    if ($text -notmatch "Executing as a $mode app" -or $text -match "Executing as a $otherMode app") {
+        throw "$ExeName does not start as a $mode app. Host trace: $trace"
+    }
+    if (-not $SelfContained -and $text -notmatch "Chose FX version \[[^\r\n]*[\\/]Microsoft\.WindowsDesktop\.App[\\/]10\.\d+\.\d+\]") {
+        throw "$ExeName did not resolve Microsoft.WindowsDesktop.App 10.x. Host trace: $trace"
     }
 
     $bundled = ([regex]::Matches($text, 'found in bundle')).Count
-    Write-Host "The exe starts as a self-contained app ($bundled assemblies from the bundle)."
+    Write-Host "The exe starts as a $mode app ($bundled assemblies from the bundle)."
     Remove-Item -LiteralPath $trace -Force
 }
 
@@ -254,6 +264,7 @@ function Test-Version([string] $Exe, [string] $Version, [hashtable] $Environment
 }
 
 function Invoke-SelfTest([string] $Exe, [string] $Report, [hashtable] $Environment) {
+    if (Test-Path -LiteralPath $Report) { Remove-Item -LiteralPath $Report -Force }
     $run = Invoke-Exe -Exe $Exe -Arguments @('--self-test', '--report', $Report) -Environment $Environment
     Write-Host $run.StdOut.TrimEnd()
     if ($run.StdErr.Trim() -ne '') { Write-Host $run.StdErr.TrimEnd() }
@@ -300,6 +311,30 @@ function New-ReleaseZip([string] $Exe, [string] $ZipPath) {
     }
 }
 
+function Measure-SelfTest([string] $Exe, [string] $Report, [string] $Label) {
+    $first = @()
+    $speed = @()
+    for ($runNumber = 1; $runNumber -le 3; $runNumber++) {
+        # Each process starts with a fresh extraction folder. The OS file cache is not cleared.
+        $environment = @{
+            'DOTNET_BUNDLE_EXTRACT_BASE_DIR' = (Join-Path $WorkDir ("extract-$Label-$runNumber-" + [guid]::NewGuid().ToString('N')))
+            'DOTNET_DISABLE_GUI_ERRORS' = '1'
+        }
+        Invoke-SelfTest $Exe $Report $environment
+        $text = [IO.File]::ReadAllText($Report)
+        $pipeline = [regex]::Match($text, 'redrawn; OCR (\d+) ms, layout (\d+) ms, render (\d+) ms')
+        $total = [regex]::Match($text, 'Speed, [^\r\n]+total (\d+) ms')
+        if (-not $pipeline.Success -or -not $total.Success) { throw 'The self-test report has no pipeline timings.' }
+        $first += [int]$pipeline.Groups[1].Value + [int]$pipeline.Groups[2].Value + [int]$pipeline.Groups[3].Value
+        $speed += [int]$total.Groups[1].Value
+    }
+    Write-Host "$Label first pipeline runs (ms): $($first -join ', '); Speed totals (ms): $($speed -join ', ')"
+    return [pscustomobject]@{
+        FirstPipelineMs = @($first | Sort-Object)[1]
+        SpeedTotalMs = @($speed | Sort-Object)[1]
+    }
+}
+
 function Invoke-Release {
     Write-Step 'Check the tools'
     $dotnet = Get-Command -Name 'dotnet' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -315,37 +350,55 @@ function Invoke-Release {
         Invoke-Native -FilePath 'dotnet' -Arguments @('--version')
         $version = Get-Version
         Write-Host "Turbo Skimmer version: $version"
-        $zipPath = Join-Path $ArtifactsDir "TurboSkimmer-$version-win-x64.zip"
-        $report = Join-Path $ArtifactsDir "TurboSkimmer-$version-self-test.txt"
+        $variants = @(
+            [pscustomobject]@{ Name = 'portable'; SelfContained = $true },
+            [pscustomobject]@{ Name = 'requires-dotnet10'; SelfContained = $false }
+        )
+        $oldArtifacts = @(
+            (Join-Path $ArtifactsDir "TurboSkimmer-$version-win-x64.zip"),
+            (Join-Path $ArtifactsDir "TurboSkimmer-$version-self-test.txt")
+        )
+        foreach ($variant in $variants) {
+            $oldArtifacts += Join-Path $ArtifactsDir "TurboSkimmer-$version-win-x64-$($variant.Name).zip"
+            $oldArtifacts += Join-Path $ArtifactsDir "TurboSkimmer-$version-$($variant.Name)-self-test.txt"
+        }
 
         Write-Step "Delete old artifacts of version $version"
         New-Item -ItemType Directory -Path $WorkDir | Out-Null
-        Remove-OldArtifacts @($zipPath, $report)
+        Remove-OldArtifacts $oldArtifacts
 
         Write-Step 'Run the tests (Release)'
         Invoke-Tests
 
-        Write-Step 'Publish TurboSkimmer.exe (self-contained, single file, win-x64)'
-        $exe = Invoke-Publish (Join-Path $WorkDir 'publish')
-
-        # The single-file exe unpacks the WPF native DLLs on start. Keep them in the temp folder of this script,
-        # so the checks leave nothing in %TEMP%\.net.
-        $runEnvironment = @{ 'DOTNET_BUNDLE_EXTRACT_BASE_DIR' = (Join-Path $WorkDir 'extract') }
-
-        Write-Step 'Check that the exe is self-contained'
-        Test-SelfContained $exe $runEnvironment
-
-        Write-Step 'Run the published exe: --version'
-        Test-Version $exe $version $runEnvironment
-
-        Write-Step 'Run the published exe: --self-test'
-        Invoke-SelfTest $exe $report $runEnvironment
-
-        Write-Step 'Make the zip'
-        New-ReleaseZip $exe $zipPath
-        $size = (Get-Item -LiteralPath $zipPath).Length
-        Write-Host ('Zip:  {0} ({1:N1} MB, {2} bytes)' -f $zipPath, ($size / 1MB), $size)
-        Write-Host "Self-test report: $report"
+        $measurements = foreach ($variant in $variants) {
+            $name = $variant.Name
+            $zipPath = Join-Path $ArtifactsDir "TurboSkimmer-$version-win-x64-$name.zip"
+            $report = Join-Path $ArtifactsDir "TurboSkimmer-$version-$name-self-test.txt"
+            Write-Step "Publish $name (single file, win-x64)"
+            $exe = Invoke-Publish (Join-Path $WorkDir $name) $variant.SelfContained
+            $runEnvironment = @{
+                'DOTNET_BUNDLE_EXTRACT_BASE_DIR' = (Join-Path $WorkDir "extract-$name-check")
+                'DOTNET_DISABLE_GUI_ERRORS' = '1'
+            }
+            Write-Step "Check $name host mode and version"
+            Test-HostMode $exe $runEnvironment $variant.SelfContained
+            Test-Version $exe $version $runEnvironment
+            Write-Step "Check and measure $name (three fresh processes)"
+            $timing = Measure-SelfTest $exe $report $name
+            Write-Step "Make $name zip"
+            New-ReleaseZip $exe $zipPath
+            $size = (Get-Item -LiteralPath $zipPath).Length
+            Write-Host ('Zip: {0} ({1:N1} MiB, {2} bytes)' -f $zipPath, ($size / 1MB), $size)
+            Write-Host "Self-test report: $report"
+            [pscustomobject]@{
+                Build = $name
+                ZipMiB = [Math]::Round($size / 1MB, 2)
+                ExeMiB = [Math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 2)
+                FirstPipelineMs = $timing.FirstPipelineMs
+                SpeedTotalMs = $timing.SpeedTotalMs
+            }
+        }
+        $measurements | Format-Table -AutoSize | Out-Host
     }
     finally {
         Pop-Location
@@ -368,6 +421,12 @@ catch {
 }
 finally {
     if (Test-Path -LiteralPath $WorkDir) {
+        $resolvedWork = (Resolve-Path -LiteralPath $WorkDir).Path
+        $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+        if (-not $resolvedWork.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or
+            (Split-Path $resolvedWork -Leaf) -notlike 'TurboSkimmer-release-*') {
+            throw "Refuse to delete an unexpected temp folder: $resolvedWork"
+        }
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $WorkDir) { Write-Host "Could not delete the temp folder $WorkDir. Delete it by hand." }
     }

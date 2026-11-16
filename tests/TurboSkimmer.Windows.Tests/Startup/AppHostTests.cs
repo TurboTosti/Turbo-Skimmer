@@ -15,7 +15,9 @@ namespace TurboSkimmer.Windows.Tests.Startup;
 /// Safety (AGENTS.md): no icon or window appears, the settings file is in a temp folder, and the hotkeys are unusual
 /// combinations (Ctrl+Shift+Win with F13 to F20) that every test unregisters. Another program on one test PC already
 /// holds Ctrl+Shift+Win+F21 and +F22. The settings never use the default Ctrl+Alt+B.
+/// The settings item tests load the SettingsWindow XAML, so the class is in <see cref="XamlCollection"/>.
 /// </summary>
+[Collection(XamlCollection.Name)]
 public sealed class AppHostTests : IDisposable
 {
     private readonly TempFolder _folder = new();

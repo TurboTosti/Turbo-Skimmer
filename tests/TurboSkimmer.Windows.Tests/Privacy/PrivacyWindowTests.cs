@@ -8,6 +8,7 @@ using TurboSkimmer.Windows.Tests.TestSupport;
 
 namespace TurboSkimmer.Windows.Tests.Privacy;
 
+[Collection(XamlCollection.Name)]
 public sealed class PrivacyWindowTests
 {
     [Fact]

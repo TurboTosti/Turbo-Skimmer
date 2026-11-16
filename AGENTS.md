@@ -153,6 +153,14 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 - **Test hotkeys in parallel (T12 finding).** xunit runs test classes in parallel. Two classes that register the
   same hotkey make each other fail. Give each class its own keys, or put the classes in one collection
   (`HotkeyCollection` holds the classes that use Ctrl+Alt+Win+F13..F22).
+- **XAML in tests (T26 finding).** WPF loads every XAML file through one shared `PackagePart`. It is not safe for
+  parallel loads from many STA threads. One parallel load breaks it, and then every later XAML load in the test
+  process fails (`NullReferenceException` in `PackagePart.IsStreamClosed`).
+  - Put every test class that creates `SettingsWindow`, `AppHost` or another XAML class in `XamlCollection`
+    (`tests/TurboSkimmer.Windows.Tests/TestSupport/`, `DisableParallelization = true`).
+  - `XamlCollectionTests` scans the test source and fails if a class is missing from the collection.
+  - `WpfRenderKeeper` keeps one message-only `HwndSource` alive for the collection. Without it, each new
+    `HwndSource` waits about 600 ms for WPF's render system to start again.
 - **Release publish settings (T12, T24 measurements).** Both builds use `PublishReadyToRun=true` and
   `EnableCompressionInSingleFile=false`. T24 measured the dependent first pipeline at 396 ms with ReadyToRun,
   versus 430 ms without it (medians of three fresh processes). T12 found that compression slows starts.

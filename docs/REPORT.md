@@ -1,7 +1,8 @@
 # Turbo Skimmer: final report
 
-Version 0.2.2, final review on 2026-11-15 (branch `development`). The first final review (version 0.1.0) was
-on 2026-11-14. Brief: `docs/brief/bold-reader-prompt.md`. Plan: `docs/PLAN.md`. User guide: `README.md`.
+Version 0.2.3, final review on 2026-11-16 (branch `development`, commit 40257f4). Earlier final reviews: 0.1.0
+on 2026-11-14 and 0.2.2 on 2026-11-15. Brief: `docs/brief/bold-reader-prompt.md`. Plan: `docs/PLAN.md`. User
+guide: `README.md`.
 
 ## What was built
 
@@ -17,17 +18,21 @@ Turbo Skimmer is a Windows tray app (Windows 10 2004 or newer, Windows 11, x64).
   clicks and types. Ctrl+Alt+B or Esc closes the live overlay, and the switch stays on.
 - Extras: an option that fades the rest of each word, a dim option, a settings window, start with Windows,
   `--uninstall`, `--self-test`, app and tray icons.
+- Privacy: at each normal start, the app excludes `TurboSkimmer.exe` from Windows Error Reporting for the
+  user's account. The settings window has three optional Windows privacy options for the whole account (off by
+  default, HKCU only, with a backup for undo).
 - When live mode stops, `%AppData%\TurboSkimmer\errors.log` gets one "Live mode summary" line with counts and
   times only.
-- The release is one self-contained `TurboSkimmer.exe` in a zip, made by `scripts/release/package.ps1`.
+- `scripts/release/package.ps1` makes two zips: a portable build (one self-contained `TurboSkimmer.exe`) and a
+  smaller build that needs the .NET 10 Desktop Runtime x64.
 
 The code has two parts:
 
 - `src/TurboSkimmer.Core`: pure logic without Windows APIs (bolding rule, settings, hotkey text, pixel
   geometry, colour sampling, word fade, OCR tiling, overlay layout, dim mask, live-mode change tracking and
-  session counts).
+  session counts, the privacy option values).
 - `src/TurboSkimmer.App`: the WinExe (capture, OCR service, WPF measurer and renderer, overlay window, hooks,
-  hotkeys, tray, settings window, autostart, self-test).
+  hotkeys, tray, settings window, autostart, privacy registry writes, self-test).
 
 ### Releases
 
@@ -37,33 +42,38 @@ The code has two parts:
 | 0.2.0 | 2026-11-15 | T14–T16 | Live mode shows the overlay on real pages (pages with a countdown, a log or a video). The "Live mode summary" line. The option "Fade the rest of each word". |
 | 0.2.1 | 2026-11-15 | T17–T18 | Live mode is a switch that stays on. The first live overlay shows in about 0.5–0.7 s. |
 | 0.2.2 | 2026-11-15 | T19–T21 | The tooltip shows "hotkey in use" before "live mode on". The settings window follows switch changes from the hotkey and the tray. A small change hides only the words on the changed tiles, so the overlay stays on busy pages. |
+| 0.2.3 | 2026-11-16 | T22–T26 | Crash reports of Turbo Skimmer stay on the PC. Three optional Windows privacy options for the account. Two zips: portable and requires-dotnet10. A damaged privacy backup file is handled. The README troubleshooting text is fixed. Stable Windows tests (T26). |
 
-## Final checks (2026-11-15, clean tree, commit bc4f109)
+## Final checks (2026-11-16, fresh clone of commit 40257f4)
 
 | Command | Result |
 |---------|--------|
-| `bash scripts/ci/check-in-docker.sh` (Linux, offline, user 1000, copy without `bin` and `obj`) | Passed. Core.Tests 816/816. Windows.Tests SKIPPED (needs Windows). |
-| `bash scripts/ci/check.sh` on Windows | Passed. Core.Tests 816/816, Windows.Tests 472/472. |
-| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1` (T21, commit c2c81a1) | Passed. `TurboSkimmer-0.2.2-win-x64.zip` (89.3 MB, `TurboSkimmer.exe` and `README.md`). `--version` prints `0.2.2`. `--self-test` exit code 0, `Result: PASS`. |
+| `bash scripts/ci/check.sh` on Windows (session unlocked, display on) | Passed in 56 s. Core.Tests 829/829, Windows.Tests 530/530, 0 warnings. No SKIPPED line: `CaptureExclusionTests` ran its assertions, and all 22 `PrivacyRegistryTests` cases and `Capture_64x64AtPrimaryTopLeft` passed. |
+| `bash scripts/ci/check-in-docker.sh` (Linux, offline, user 1000, copy without `bin` and `obj`) | Passed. Core.Tests 829/829. Windows.Tests SKIPPED (needs Windows). |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1` (T23, commit 52a9d8c) | Passed. Core 829/829, Windows 528/528. Both zips hold only `TurboSkimmer.exe` and `README.md`. Both exes print `0.2.3`. Each build passed 3 self-tests with `Result: PASS`. Host traces: self-contained (portable) and framework-dependent (requires-dotnet10). |
+| Manager run of both 0.2.3 exes from the zips (`--self-test --report`) | Both exit 0 with `Result: PASS`. The zipped `README.md` is the same as the repository file. Product version `0.2.3`. |
 
-- The merge commit bc4f109 changes no code after c2c81a1. It adds only manager notes in `docs/PLAN.md`.
-- The repository has no stray files. `git clean -ndx` lists only ignored build output (`bin`, `obj`,
+- After 52a9d8c, only `tests/` (T26) and manager notes changed. The 0.2.3 zips contain the current app code
+  and README.
+- The repository has no stray files. `git status --ignored` lists only ignored build output (`bin`, `obj`,
   `TestResults`, `release-artifacts`) and Agent Manager's folders.
 
 ## Measured numbers
 
 | What | Value | Source |
 |------|-------|--------|
-| OCR + layout + render, dense 2560x1440 page (3617 words) | 532 ms (limit 2000 ms): OCR 409, layout 68, render 55 | self-test of 0.2.2 in `package.ps1` |
+| OCR + layout + render, dense 2560x1440 page (3617 words) | 623 ms portable, 606 ms requires-dotnet10 (medians of 3; limit 2000 ms) | `package.ps1` of 0.2.3 (T23) |
+| First pipeline of the published exe | 306 ms portable, 231 ms requires-dotnet10 (medians of 10 fresh runs on an idle PC) | T23 measurement |
 | Hotkey to overlay, 1440p page, without capture | 894 ms first press, then 616 to 639 ms | T7 review |
-| First pipeline of the published exe | 323 ms | T12 measurement |
 | First live overlay after the switch turns on | about 0.5 to 0.7 s | T17 |
-| Alignment, 12 synthetic pages (100% and 150%, light and dark) | 98.8% to 100% of the words read again; offset median 0 px, 95th percentile at most 1 px | self-test of 0.2.2 |
+| Alignment, 12 synthetic pages (100% and 150%, light and dark) | 98.8% to 100% of the words read again; offset median 0 px, 95th percentile at most 1 px | self-test |
 | Text colour | 100% of the words within 40 per channel; 95th percentile 10 to 16 | self-test |
-| Cover colour | largest difference from the page background 0 per channel | self-test of 0.2.2 |
+| Cover colour | largest difference from the page background 0 per channel | self-test |
 | Overlay layout, 1500 words at 1440p | about 14 ms | T5 |
 | Live-mode tile signature, 1440p frame | 0.15 ms | T13 |
-| Release exe / zip | about 250 MB / 89.3 MB | `package.ps1` |
+| Portable zip / exe | 89.4 MiB / 248.2 MiB | `package.ps1` of 0.2.3 |
+| requires-dotnet10 zip / exe | 6.5 MiB / 26.4 MiB | `package.ps1` of 0.2.3 |
+| Windows test run time after T26 | about 53 to 55 s per run (10 runs, 0 failures) | T26 |
 
 ## Requirements and implementation
 
@@ -80,7 +90,7 @@ The code has two parts:
 | R9 | Click, scroll or window switch closes | `App/Overlay/DismissWatcher.cs` (LL hooks, WinEvent) | `DismissWatcherTests`, `DismissRulesTests` |
 | R10 | Bolding rule (letters only; 1/1/1/2/ceil(n × ratio)) | `Core/Bolding/BoldSplitter.cs` | `BoldSplitterTests` |
 | R11 | Ratio 0.5, configurable | `Core/Settings/AppSettings.cs`, `App/Settings/SettingsWindow.xaml` | `AppSettingsTests`, `SettingsWindowTests` |
-| R12 | C# / .NET 10, WPF, one self-contained exe | `Directory.Build.props`, `scripts/release/package.ps1` | `package.ps1` checks the publish folder and the host trace |
+| R12 | C# / .NET 10, WPF, one self-contained exe | `Directory.Build.props`, `scripts/release/package.ps1` (the portable build) | `package.ps1` checks the publish folder and the host trace |
 | R13 | Per-monitor DPI v2 | `App/app.manifest`, `App/Interop/DpiScope.cs` | `ScreenCaptureTests`, self-test at 100% and 150% |
 | R14 | Clear message if the hotkey is in use | `App/Hotkeys/HotkeyMessages.cs`, `App/Tray/TrayIcon.cs`, `App/Tray/TrayText.cs` | `HotkeyMessagesTests`, `SettingsHotkeyTests`, `TrayTextTests` |
 | R15 | Segoe UI by default, configurable | `Core/Settings/AppSettings.cs`, `Core/Layout/LayoutOptions.cs` | `AppSettingsTests`, `LayoutOptionsTests` |
@@ -97,23 +107,33 @@ The code has two parts:
 | R26 | Live mode works on real pages (T14, T20); one summary line in `errors.log` when it stops | `App/Overlay/LiveModeLoop.cs`, `Core/Imaging/LiveChangeTracker.cs`, `Core/Imaging/LiveSessionStats.cs` | `LiveModeLoopBusyPageTests`, `LiveModeLoopSmallChangeTests`, `LiveModeLoopSummaryTests`, `LiveChangeTrackerTests`, `LiveSessionStatsTests` |
 | R27 | "Fade the rest of each word", with a strength, off by default (T15) | `Core/Imaging/WordFade.cs`, `Core/Settings/AppSettings.cs`, `App/Overlay/OverlayRenderer.cs`, settings window | `WordFadeTests` (Core and Windows), `AppSettingsTests`, `SettingsWindowTests` |
 | R28 | Live mode is a saved switch; the first live overlay is as fast as the normal one (T17, T19) | `App/Overlay/OverlayController.cs`, `App/Overlay/LiveModeLoop.cs`, `App/Tray/TrayIcon.cs`, `App/Tray/TrayText.cs`, settings window | `OverlayControllerLiveSwitchTests`, `LiveModeLoopStartTests`, `TrayIconTests`, `TrayTextTests`, `SettingsWindowTests` |
+| R29 | Crash reports stay on the PC; three account-wide Windows privacy options, off by default, with a warning (T22, T25) | `App/Privacy/CrashReportPrivacy.cs`, `App/Privacy/PrivacyRegistry.cs`, `App/Privacy/PrivacySession.cs`, `App/Privacy/PrivacyBackupStore.cs`, `Core/Privacy/PrivacyOptions.cs`, settings window, `--uninstall` | `PrivacyOptionsTests`, `PrivacyRegistryTests`, `PrivacySessionTests`, `PrivacyWindowTests`, `PrivacyGuardTests` |
+| R30 | Two release zips: portable and requires-dotnet10; both pass `--version` and `--self-test` (T24, T23) | `scripts/release/package.ps1`, `README.md` ("What you need", "Install and start") | `scripts/release/package.Tests.ps1`; `package.ps1` checks each publish folder, host trace, version and self-test |
 
-Three requirements have less automated coverage than their text:
+Four requirements have less automated coverage than their text:
 
 - **R16 (under 1 s).** The automated limit is 2000 ms (`SelfTest.MaxPipelineMs`), so that a busy PC does not
-  fail the tests. Above 1000 ms the self-test gives a warning. Measured: 532 ms (self-test of 0.2.2), 616 to
-  894 ms (hotkey to overlay). A manual item in `docs/MANUAL-TESTS.md` (Final review) checks the 1 s target.
+  fail the tests. Above 1000 ms the self-test gives a warning. Measured: 606 to 623 ms (self-test of 0.2.3), 616
+  to 894 ms (hotkey to overlay). A manual item in `docs/MANUAL-TESTS.md` (Final review) checks the 1 s target.
 - **R13 (125% scale, multi-monitor).** The self-test checks 100% and 150% only. Because the overlay uses
   physical pixels 1:1 (D3), alignment does not depend on the scale. Manual items check 125% and multi-monitor.
 - **R26 and R28 (behaviour on the user's real pages).** The automated tests use simulated frames (countdown,
   log, video, tooltip, scroll). Only the manual items of T14, T17, T20 and T21 check real pages. The summary
   line gives the numbers if a page fails.
+- **R29 (the effect inside Windows).** The tests write the same values under a test key
+  (`HKCU\Software\TurboSkimmer.Tests\<guid>`), never under the real Windows keys. Manual items of T22, T23 and
+  T25 check the real values in Registry Editor.
 
 ## Decisions that changed the brief
 
 - .NET 10 LTS instead of .NET 8 (D11, the user's decision): .NET 8 support ended on 2026-11-10.
 - Name "Turbo Skimmer", code name `TurboSkimmer` (D12, the user's decision).
 - No code signing for now (D13, the user's decision on 2026-11-14).
+- Privacy options (D14, the user's decision on 2026-11-15): HKCU values only, no administrator rights, no
+  services stopped. The crash report exclusion is always on. The WER exclusion is `REG_DWORD` 1, because
+  `WerAddExcludedApplication` writes that type on Windows 11 (Microsoft Learn says REG_SZ).
+- Two release zips (R30, the user's request on 2026-11-15). The README makes no speed claim about the two
+  builds: the measurements do not support one (T23 review).
 - The overlay closes on any non-modifier key too, because typing changes the content (D4). In live mode,
   clicks, typing and window switches do not close it.
 - Live mode is a switch that stays on (R28, the user's request on 2026-11-15). The brief had a second hotkey
@@ -124,7 +144,7 @@ Three requirements have less automated coverage than their text:
 
 ## Known limitations
 
-These are also in `README.md`, "Known limits".
+The user-facing items are also in `README.md` ("Known limits", "Install and start", "Privacy").
 
 - Windows OCR is documented as supported only for apps with package identity. The unpackaged exe works on
   Windows 10 and 11 today. A later Windows update can block it. The app then shows a clear message.
@@ -139,14 +159,21 @@ These are also in `README.md`, "Known limits".
 - Exclusive full-screen games, protected windows, rotated text, and very small or blurry text are not read.
 - The exe is not code-signed (D13). SmartScreen shows "Windows protected your PC" at the first start;
   More info > Run anyway starts it.
-- The exe is about 250 MB, because it is self-contained and WPF does not support trimming.
-- The `README.md` in the 0.2.2 zip says "press **Esc** to stop live mode" in the troubleshooting steps. The
-  repository text now says "press **Esc** to close the bold text". The next release zip gets the new text.
+- The portable exe is about 250 MB, because it is self-contained and WPF does not support trimming. The
+  requires-dotnet10 build is small, but it needs the .NET 10 Desktop Runtime x64.
+- The privacy options change Windows settings for the whole Windows account, not only for Turbo Skimmer. The
+  settings window and the README say this.
+- With **Start with Windows** on, each start writes the path of the exe that runs. If the user starts the
+  other build once, Windows starts that build at the next sign-in.
+- `CaptureExclusionTests` prints SKIPPED when the Windows session is locked or the display is off. Run the
+  Windows tests with the session unlocked before a release.
 
 ## What the user still does
 
-- Run `docs/MANUAL-TESTS.md`: the sections T14 to T21 for the 0.2.x features, and "Final review" at the end.
+- Run `docs/MANUAL-TESTS.md`: the sections T22 to T25 for the 0.2.3 features, and "Final review" at the end.
   The automated tests do not show the overlay on the real screen and do not press real keys.
-- Install 0.2.2 from `TurboSkimmer-0.2.2-win-x64.zip` (README, "Update to a new version").
+- Install 0.2.3 (README, "Update to a new version"). The zips are in
+  `projects/turbobionica/agents/devops/release-artifacts/`: `TurboSkimmer-0.2.3-win-x64-portable.zip` (the
+  default) or `TurboSkimmer-0.2.3-win-x64-requires-dotnet10.zip`.
 - If live mode does not show the bold text on a page, send the last "Live mode summary" line from `errors.log`
   (README, "Live mode does not show the bold text").

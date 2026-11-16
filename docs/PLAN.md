@@ -418,3 +418,8 @@ text do not agree, do what the note says.
 
   - The requires-dotnet10 build is slower. One run gave the self-test warning (above 1000 ms). T23: say in the
     README that the portable zip starts faster.
+- **T23: a Claude worker (the user, Q3, 2026-11-16).** T23 moved from Codex to worker-devops. The Codex attempt
+  is dropped. The worker runs `check.sh` and `package.ps1` on Windows outside a sandbox.
+  - The T23 report gives the Windows test counts and both self-test results.
+  - The reviewer accepts no `SKIPPED: the registry is not accessible` line and no `SKIPPED: screen capture` line.
+  - The README Esc fix and the last "Final review (manager)" section are already in `development`. Keep them.

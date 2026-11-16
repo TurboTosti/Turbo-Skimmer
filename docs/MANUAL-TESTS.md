@@ -261,8 +261,10 @@ Start with version 0.2.2 or older installed and running, with **Start with Windo
   On a PC without these account option values, all three boxes are clear. Click **Cancel**.
 - T23: Exit Turbo Skimmer. On a PC with the .NET 10 Desktop Runtime x64, extract
   `release-artifacts\TurboSkimmer-0.2.3-win-x64-requires-dotnet10.zip` to another folder.
-  Start its `TurboSkimmer.exe`. The tray icon appears. Exit Turbo Skimmer and run `TurboSkimmer.exe --version`
-  from a command prompt in that folder. You see `0.2.3`.
+  Start its `TurboSkimmer.exe`. No message about .NET appears, and the tray icon appears.
+  Exit Turbo Skimmer and run `TurboSkimmer.exe --version` from a command prompt in that folder. You see `0.2.3`.
+  Start the portable `TurboSkimmer.exe` again: with **Start with Windows** on, the app sets the sign-in start
+  to the exe that runs.
 
 ## T25 Privacy follow-ups: a damaged backup file
 

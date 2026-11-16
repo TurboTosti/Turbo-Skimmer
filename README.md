@@ -35,7 +35,7 @@ Turbo Skimmer uses no network and never saves a screenshot.
 - A text recognition (OCR) language for the language of your text. Most Windows languages include one, so
   you usually have it already. If not, see [No OCR language](#no-ocr-language).
 - Choose the **portable** zip if you are not sure. It needs about 300 MB of free disk space.
-  It includes .NET, so you do not need to install any extra software. The portable build starts faster.
+  It includes .NET, so you do not need to install any extra software.
 - The smaller **requires-dotnet10** zip needs the **.NET 10 Desktop Runtime x64**.
   Get it from [Microsoft](https://dotnet.microsoft.com/download/dotnet/10.0).
   Choose **.NET Desktop Runtime**, **Windows**, **x64**. The plain .NET Runtime does not include desktop support.

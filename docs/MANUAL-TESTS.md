@@ -235,6 +235,19 @@ Use `release-artifacts\TurboSkimmer-0.2.2-win-x64.zip`. Start with the older ver
 - T22: Exit Turbo Skimmer and run `TurboSkimmer.exe --uninstall` in a disposable account. The app exclusion disappears.
   The account privacy values stay. The console and message explain how to undo them.
 
+## T25 Privacy follow-ups: a damaged backup file
+
+- T25: This test deletes the value of one account option. Press Win+R, type `regedit`, and press Enter. Go to
+  `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Privacy`. Write down the data of
+  `TailoredExperiencesWithDiagnosticDataEnabled`, or "missing". In Turbo Skimmer Settings, select
+  **Do not let Windows use diagnostic data for tips and ads** and click **Save**. Open
+  `%AppData%\TurboSkimmer\privacy-diagnostic-tips.json` in Notepad. Replace all its text with `this is not JSON`
+  and save. Open Turbo Skimmer Settings again, clear that box and click **Save**. No error message appears, and
+  the settings window closes. In Registry Editor, press F5. `TailoredExperiencesWithDiagnosticDataEnabled` is
+  gone. The file `privacy-diagnostic-tips.json` is gone. The last line of `errors.log` has `diagnostic-tips` and
+  `JsonException`, but not `this is not JSON`. Afterwards, set **Tailored experiences** in Windows Settings >
+  Privacy & security > Diagnostics & feedback back to the value that you wrote down.
+
 ## Final review (manager)
 - Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
 - Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).

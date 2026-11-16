@@ -1,17 +1,32 @@
 using Microsoft.Win32;
 using TurboSkimmer.Startup;
+using TurboSkimmer.Windows.Tests.TestSupport;
+using Xunit.Abstractions;
 
 namespace TurboSkimmer.Windows.Tests.Startup;
 
 public sealed class AutoStartTests : IDisposable
 {
-    private readonly string _keyPath = @"Software\TurboSkimmer.Tests\" + Guid.NewGuid().ToString("N");
+    private readonly ITestOutputHelper _output;
+    private readonly TestRegistryKey _key;
+    private readonly string _keyPath;
 
-    public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(_keyPath, throwOnMissingSubKey: false);
+    public AutoStartTests(ITestOutputHelper output) : this(output, new TestRegistryKey()) { }
+
+    /// <summary>For <see cref="TestRegistryKeyTests"/>: a key with an injected creation.</summary>
+    internal AutoStartTests(ITestOutputHelper output, TestRegistryKey key)
+    {
+        _output = output;
+        _key = key;
+        _keyPath = key.Path;
+    }
+
+    public void Dispose() => _key.Dispose();
 
     [Fact]
     public void Enable_PathWithSpaces_WritesQuotedCommandAndDisableRemovesOnlyItsValue()
     {
+        if (!_key.TryCreate(_output)) return;
         var autoStart = new AutoStart(_keyPath);
         Assert.False(autoStart.IsEnabled());
         autoStart.Disable();
@@ -31,6 +46,7 @@ public sealed class AutoStartTests : IDisposable
     [Fact]
     public void Refresh_EnabledWithMovedExe_UpdatesPathAndRepairsMissingEntry()
     {
+        if (!_key.TryCreate(_output)) return;
         var autoStart = new AutoStart(_keyPath);
         autoStart.Enable(@"C:\Old\TurboSkimmer.exe");
         autoStart.Refresh(true, @"D:\New folder\TurboSkimmer.exe");

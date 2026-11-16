@@ -40,7 +40,8 @@ internal sealed class PrivacyRegistry(string basePath = "") : IPrivacyRegistry
         return value is null ? null : new((int)key!.GetValueKind(name), JsonSerializer.Serialize(value));
     }
 
-    private static object Decode(PrivacyValue value) => (RegistryValueKind)value.Kind switch
+    /// <summary>The registry object for a saved value. <see cref="PrivacyBackupStore"/> also uses it to check a backup.</summary>
+    internal static object Decode(PrivacyValue value) => (RegistryValueKind)value.Kind switch
     {
         RegistryValueKind.DWord => JsonSerializer.Deserialize<int>(value.Data),
         RegistryValueKind.QWord => JsonSerializer.Deserialize<long>(value.Data),
@@ -49,6 +50,12 @@ internal sealed class PrivacyRegistry(string basePath = "") : IPrivacyRegistry
         RegistryValueKind.Binary or RegistryValueKind.None => JsonSerializer.Deserialize<byte[]>(value.Data)!,
         _ => throw new InvalidOperationException("The saved registry value type is not supported."),
     };
+
+    /// <summary>
+    /// The predefined HKEY_CURRENT_USER handle for the transacted calls. Windows owns it, so this wrapper never
+    /// closes it. One wrapper serves every call. Do not dispose <see cref="Registry.CurrentUser"/> for this.
+    /// </summary>
+    internal static SafeRegistryHandle CurrentUserHandle { get; } = new(unchecked((int)0x80000001), ownsHandle: false);
 
     private sealed class Transaction : IPrivacyTransaction
     {
@@ -84,12 +91,11 @@ internal sealed class PrivacyRegistry(string basePath = "") : IPrivacyRegistry
         {
             const int read = 0x20019;
             const int write = 0x20006;
-            using RegistryKey root = Registry.CurrentUser;
             SafeRegistryHandle key;
             int error = create
-                ? Native.RegCreateKeyTransacted(root.Handle, _owner.PathFor(setting), 0, null, 0,
+                ? Native.RegCreateKeyTransacted(CurrentUserHandle, _owner.PathFor(setting), 0, null, 0,
                     read | write, 0, out key, out _, _handle, 0)
-                : Native.RegOpenKeyTransacted(root.Handle, _owner.PathFor(setting), 0,
+                : Native.RegOpenKeyTransacted(CurrentUserHandle, _owner.PathFor(setting), 0,
                     writable ? read | write : read, out key, _handle, 0);
             if (error != 0)
             {

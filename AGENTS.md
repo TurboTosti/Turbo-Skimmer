@@ -187,15 +187,15 @@ Put logic in Core whenever it does not need Windows: only Core tests run in Agen
 
 | File | Who may change it, in this order |
 |------|----------------------------------|
-| `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.gitattributes`, `.gitignore`, `docker/check.Dockerfile`, `scripts/ci/*` | T1, then T12, then T16 (version 0.2.0), then T18 (version 0.2.1), then T21 (version 0.2.2), then T23 (version 0.2.3). Others: report the need. |
-| `TurboSkimmer.sln`, all `*.csproj` | T1 creates them. T9 adds the icon to the App project. T12 may add publish settings. SDK-style projects include new `.cs` files by themselves. |
-| `src/TurboSkimmer.Core/Settings/AppSettings.cs` | T2 (it defines every field, also for T8, T10, T11), then T15 (the fade fields), then T17 (the live mode switch), then T22 (only if it keeps the privacy backup there). |
-| `src/TurboSkimmer.Core/Layout/OverlayLayout.cs`, `OverlayScene.cs` | T5, then T6 (calibration). |
+| `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.gitattributes`, `.gitignore`, `docker/check.Dockerfile`, `scripts/ci/*` | T1, then T12, then T16 (version 0.2.0), then T18 (version 0.2.1), then T21 (version 0.2.2), then T23 (version 0.2.3), then T29 (version 0.2.4). Others: report the need. |
+| `TurboSkimmer.sln`, all `*.csproj` | T1 creates them. T9 adds the icon to the App project. T12 may add publish settings. T27 may add the embedded pattern files to the Core project. SDK-style projects include new `.cs` files by themselves. |
+| `src/TurboSkimmer.Core/Settings/AppSettings.cs` | T2 (it defines every field, also for T8, T10, T11), then T15 (the fade fields), then T17 (the live mode switch), then T22 (only if it keeps the privacy backup there), then T28 (the syllable switch). |
+| `src/TurboSkimmer.Core/Layout/OverlayLayout.cs`, `OverlayScene.cs` | T5, then T6 (calibration), then T27 (the syllable option in `OverlayLayout.cs`). |
 | `src/TurboSkimmer.App/Program.cs` | T1 → T6 (`--self-test`) → T7 (app start) → T8 (`--uninstall`) → T22 (the uninstall line about the privacy options, only if needed). |
 | `src/TurboSkimmer.App/Tray/TrayIcon.cs` | T7 creates it. T8, T9, T10 each add their part in their own method; T17 changes the Live mode item. Do not reformat the file. |
 | `src/TurboSkimmer.App/Overlay/OverlayController.cs` | T7, then T10, then T13, then T14, then T17, then T20. |
 | `src/TurboSkimmer.App/Overlay/OverlayRenderer.cs` | T6, then T11, then T15. |
-| `README.md` | T1 (skeleton), T12 (full text). T14, T15, T17, T20 and T22 each change only the parts about their feature. T16, T18, T21 and T23: version and zip names, the update steps. T24: the two zips ("What you need", "Install and start", "Update to a new version", "Build from source"). T25: only the T22 privacy and uninstall lines (wrap, source wording; docs/PLAN.md notes). Others: put README notes in the hand-in report. |
+| `README.md` | T1 (skeleton), T12 (full text). T14, T15, T17, T20 and T22 each change only the parts about their feature. T16, T18, T21 and T23: version and zip names, the update steps. T24: the two zips ("What you need", "Install and start", "Update to a new version", "Build from source"). T25: only the T22 privacy and uninstall lines (wrap, source wording; docs/PLAN.md notes). T27: only a new "Credits" section. T28: only the parts about the syllable option. T29: version and zip names, the update steps. Others: put README notes in the hand-in report. |
 | `docs/MANUAL-TESTS.md` | Every task, only in its own section. |
 | `AGENTS.md`, `docs/PLAN.md` | The manager. T1 and T12 may edit "Build and test" and "Pitfalls". T24 may edit the release-zip bullets in "Build and test" and the release bullets in "Pitfalls". |
 

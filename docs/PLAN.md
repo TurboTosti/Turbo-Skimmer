@@ -44,6 +44,7 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
 | R28 | Live mode is a switch that stays on: Ctrl+Alt+Shift+B (or the tray item) turns it on and off. While it is on, Ctrl+Alt+B or Esc closes the overlay, and the next Ctrl+Alt+B starts live mode again. The first live overlay shows as fast as the normal one (the user, 2026-11-15). | T17 |
 | R29 | Privacy options (the user, 2026-11-15): Turbo Skimmer keeps its own crash reports on the PC. The settings window offers the telemetry options of O&O ShutUp10++ and Win11Debloat that relate to this tool, off by default, with a warning that they apply to the whole Windows account. | T22 |
 | R30 | Two release zips (the user, 2026-11-15): a portable build (one self-contained file with .NET 10, as in 0.2.2) and a smaller framework-dependent build for PCs with the .NET 10 Desktop Runtime. Clear zip names; the README says which one needs what. Both builds pass `--version` and `--self-test`. | T24 |
+| R31 | Option "Bold whole syllables" (the user, 2026-12-10): when it is on, the bold part of a word ends at the syllable break closest to the bold amount. Off by default. English and Dutch, chosen by the OCR language; other languages keep the letter rule. The setting's hint says that Dutch text needs the Dutch OCR language in Windows. Japanese is out of scope. | T27, T28 |
 
 ## Decisions
 
@@ -92,6 +93,11 @@ Source: `docs/brief/bold-reader-prompt.md`. Worker rules: `AGENTS.md`. Manual ch
   telemetry options: HKCU values only, no administrator rights, off by default, with a warning. Machine-wide
   settings (optional diagnostic data, the telemetry service) stay out of the app, because they need
   administrator rights and change every account. The app opens the Windows page for them instead.
+- **D15 Syllables from hyphenation patterns (the manager, 2026-12-10; R31).** Syllable breaks come from Liang
+  hyphenation patterns (the TeX and LibreOffice kind) for US English and Dutch. The pattern files are embedded
+  in `TurboSkimmer.Core` as resources, unchanged, with their licence notices. No NuGet package, no network,
+  no Windows API. Hyphenation points are close to syllables, but not the same in every word; the user accepts
+  this. Japanese is out of scope (the user, 2026-12-10).
 
 ## Architecture
 
@@ -437,3 +443,14 @@ text do not agree, do what the note says.
     - The manager runs CaptureExclusionTests at the final review, with the session unlocked.
   - The 17 Windows test failures in one T23 run (`PackagePart.IsStreamClosed` in `SettingsWindow.xaml`) are not
     a T23 problem. T26 fixes this test race. T23 does not wait for T26.
+- **T27, T28, T29: bold whole syllables (the user, 2026-12-10; R31, D15).** The task texts are complete. These
+  notes repeat their main rules.
+  - The rule: keep the R10 letter count as the target. Find the syllable breaks in the first run of letters.
+    Bold up to the break closest to the target; on a tie, use the earlier break. Without a break, use R10.
+  - Languages: an OCR language tag `en-*` uses the US English patterns, `nl-*` uses the Dutch patterns. Other
+    languages, or the option off, give the R10 result. Japanese is out of scope.
+  - The settings hint says that Dutch text needs the Dutch OCR language in Windows. The user accepts weaker
+    Dutch results with English OCR.
+  - Licences: the pattern licences must allow redistribution inside `TurboSkimmer.exe`. `README.md` ships in
+    the zip, so its "Credits" section carries every notice that the licences require.
+  - `docs/MANUAL-TESTS.md`: the T28 and T29 sections go before "## Final review (manager)".

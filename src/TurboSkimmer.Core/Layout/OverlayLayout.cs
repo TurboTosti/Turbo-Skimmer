@@ -115,7 +115,7 @@ public static class OverlayLayout
                     continue;
                 }
 
-                WordSplit split = BoldSplitter.Split(word.Text, options.BoldRatio);
+                WordSplit split = BoldSplitter.Split(word.Text, options.BoldRatio, options.SyllableLanguage);
                 if (!split.HasLetters)
                 {
                     continue;

@@ -4,4 +4,8 @@
     <TargetFramework>$(TbCoreTfm)</TargetFramework>
     <RootNamespace>TurboSkimmer</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- T27 (R31): the hyphenation patterns, unchanged copies from hyph-utf8; see THIRD-PARTY-NOTICES.md. -->
+    <EmbeddedResource Include="Bolding/Patterns/*.tex" LogicalName="TurboSkimmer.Bolding.Patterns.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

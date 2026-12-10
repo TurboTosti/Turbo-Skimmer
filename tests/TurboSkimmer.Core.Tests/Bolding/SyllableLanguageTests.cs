@@ -22,6 +22,13 @@ public sealed class SyllableLanguageTests
     [InlineData("nld", SyllableLanguage.None)]
     [InlineData("enx-US", SyllableLanguage.None)]
     [InlineData("en_US", SyllableLanguage.None)] // an underscore is not a BCP 47 subtag separator
+    [InlineData("en-", SyllableLanguage.None)] // a hyphen without a subtag
+    [InlineData("nl-", SyllableLanguage.None)]
+    [InlineData("EN-", SyllableLanguage.None)]
+    [InlineData("en--US", SyllableLanguage.None)] // an empty subtag between two hyphens
+    [InlineData("nl-NL-", SyllableLanguage.None)] // an empty subtag at the end
+    [InlineData("nl-Latn-NL", SyllableLanguage.Dutch)]
+    [InlineData("en-x-private", SyllableLanguage.English)]
     [InlineData(" en", SyllableLanguage.None)]
     [InlineData("e", SyllableLanguage.None)]
     [InlineData("n", SyllableLanguage.None)]

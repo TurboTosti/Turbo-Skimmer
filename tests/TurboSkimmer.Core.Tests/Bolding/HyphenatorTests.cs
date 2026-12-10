@@ -125,8 +125,8 @@ public sealed class HyphenatorTests
         Assert.Equal(0, hyphenator.SkippedPatternCount); // hyph-utf8 TeX files have no non-standard patterns
     }
 
-    /// <summary>The embedded files are the unchanged hyph-utf8 files (tag CTAN-2024.12.31). A Windows checkout
-    /// with core.autocrlf=true has CRLF line ends, so the hash is taken with LF line ends, as upstream.</summary>
+    /// <summary>The embedded files are the unchanged hyph-utf8 files (tag CTAN-2024.12.31), byte for byte.
+    /// Bolding/Patterns/.gitattributes keeps LF line ends in every checkout, also with core.autocrlf=true.</summary>
     [Theory]
     [InlineData("hyph-en-us.tex", "f4ffcd96c5cbc886bdad23f95dcae8edc3cd3620eae62f7946eceda97c4e68f8")]
     [InlineData("hyph-nl.tex", "d21499bfbee53e4d50e867ef92a41fd28b65725d7c91c980e4f8f02889bf6b2a")]
@@ -137,7 +137,8 @@ public sealed class HyphenatorTests
             Path.Combine(RepoRoot.Find(), "src", "TurboSkimmer.Core", "Bolding", "Patterns", file));
 
         Assert.Equal(inRepository, embedded);
-        Assert.Equal(upstreamSha256, Convert.ToHexStringLower(SHA256.HashData(WithLfLineEnds(embedded))));
+        Assert.Equal(upstreamSha256, Convert.ToHexStringLower(SHA256.HashData(embedded)));
+        Assert.DoesNotContain((byte)'\r', embedded);
     }
 
     [Fact]
@@ -432,21 +433,5 @@ public sealed class HyphenatorTests
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
-    }
-
-    private static byte[] WithLfLineEnds(byte[] bytes)
-    {
-        var result = new List<byte>(bytes.Length);
-        for (int index = 0; index < bytes.Length; index++)
-        {
-            if (bytes[index] == (byte)'\r' && index + 1 < bytes.Length && bytes[index + 1] == (byte)'\n')
-            {
-                continue;
-            }
-
-            result.Add(bytes[index]);
-        }
-
-        return [.. result];
     }
 }

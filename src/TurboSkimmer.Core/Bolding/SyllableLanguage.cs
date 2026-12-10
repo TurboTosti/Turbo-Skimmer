@@ -19,7 +19,9 @@ public static class SyllableLanguages
     /// <summary>The syllable language of an OCR language tag (BCP 47, for example "en-US" or "nl-NL").</summary>
     /// <param name="tag">The tag of the language that the OCR engine used. The case does not matter.</param>
     /// <returns><see cref="SyllableLanguage.English"/> for "en" and "en-*", <see cref="SyllableLanguage.Dutch"/>
-    /// for "nl" and "nl-*", and <see cref="SyllableLanguage.None"/> for any other tag, also null, empty or "auto".</returns>
+    /// for "nl" and "nl-*", and <see cref="SyllableLanguage.None"/> for any other tag, also null, empty or "auto".
+    /// In "en-*" and "nl-*", each subtag after a hyphen must have at least one character: "en-" and "en--US" give
+    /// <see cref="SyllableLanguage.None"/>.</returns>
     /// <remarks>The setting "auto" is not a language. The caller must give the tag of the language that the OCR
     /// engine really uses.</remarks>
     public static SyllableLanguage FromOcrTag(string? tag)
@@ -32,9 +34,16 @@ public static class SyllableLanguages
         return HasPrimaryLanguage(tag, "nl") ? SyllableLanguage.Dutch : SyllableLanguage.None;
     }
 
-    /// <summary>True for <paramref name="primary"/> alone or followed by "-" and a subtag.</summary>
-    private static bool HasPrimaryLanguage(string? tag, string primary) =>
-        tag is not null
-        && tag.StartsWith(primary, StringComparison.OrdinalIgnoreCase)
-        && (tag.Length == primary.Length || tag[primary.Length] == '-');
+    /// <summary>True for <paramref name="primary"/> alone, or followed by one or more nonempty subtags, each after a "-".</summary>
+    private static bool HasPrimaryLanguage(string? tag, string primary)
+    {
+        if (tag is null || !tag.StartsWith(primary, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> subtags = tag.AsSpan(primary.Length);
+        return subtags.IsEmpty
+            || (subtags.Length > 1 && subtags[0] == '-' && subtags[^1] != '-' && !subtags.Contains("--", StringComparison.Ordinal));
+    }
 }

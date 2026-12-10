@@ -488,3 +488,43 @@ Command-line options of `TurboSkimmer.exe`:
 | `--autostart` | Used by **Start with Windows**: a normal start, but without a message when Turbo Skimmer already runs. |
 
 The rules for developers are in `AGENTS.md`, and the plan is in `docs/PLAN.md`.
+
+## Credits
+
+Turbo Skimmer contains two hyphenation pattern files from the hyph-utf8 package (https://www.hyphenation.org/tex).
+They let Turbo Skimmer find the syllables of English and Dutch words. Both files are inside `TurboSkimmer.exe`,
+unchanged. Their licences ask for these notices.
+
+**Hyphenation patterns for American English** (`hyph-en-us.tex`, version 2005-05-30, by Gerard D.C. Kuiken):
+
+```text
+Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.
+```
+
+**Hyphenation patterns for Dutch** (`hyph-nl.tex`, version 1.1, by Piet Tutelaers), under the MIT licence:
+
+```text
+Copyright (C) 1996 Piet Tutelaers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

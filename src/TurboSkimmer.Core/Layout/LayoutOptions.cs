@@ -69,6 +69,10 @@ public sealed record LayoutOptions
     /// the OCR boxes are larger than the ink, negative when they are smaller. Any finite value.</summary>
     public double BoxPaddingPx { get; init; }
 
+    /// <summary>The language of the syllable breaks for the bold part (R31). With <see cref="SyllableLanguage.None"/>
+    /// (the default), the bold part follows the R10 rule only.</summary>
+    public SyllableLanguage SyllableLanguage { get; init; } = SyllableLanguage.None;
+
     /// <summary>The options of the app: the bold ratio and the font of the user's settings, the box padding of
     /// Windows OCR (<see cref="WindowsOcrBoxPaddingPx"/>), and defaults for the rest.</summary>
     public static LayoutOptions FromSettings(AppSettings settings)
@@ -104,6 +108,11 @@ public sealed record LayoutOptions
         Require(CoverPaddingRatio is >= 0 and <= MaxCoverPaddingRatio, CoverPaddingRatio, nameof(CoverPaddingRatio),
             "must be from 0 to 1");
         Require(double.IsFinite(BoxPaddingPx), BoxPaddingPx, nameof(BoxPaddingPx), "must be a finite number");
+        if (!Enum.IsDefined(SyllableLanguage))
+        {
+            throw new ArgumentOutOfRangeException(nameof(SyllableLanguage), SyllableLanguage,
+                $"{nameof(SyllableLanguage)} must be None, English or Dutch.");
+        }
     }
 
     private static void Require(bool valid, double value, string name, string rule)

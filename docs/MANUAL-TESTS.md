@@ -331,6 +331,18 @@ Open Notepad, set the font size to 20 (Format > Font), and type this line:
 - T28: Afterwards, set **OCR language** and **Bold ratio** back to the values that you wrote down, and click
   **Save**.
 
+## T29 Release 0.2.4
+
+- T29: In Turbo Skimmer 0.2.3, write down your settings, including the hotkey and bold ratio.
+  Exit Turbo Skimmer from the tray. Extract `TurboSkimmer-0.2.4-win-x64-portable.zip` and replace the old
+  `TurboSkimmer.exe` with the new one. Start Turbo Skimmer and open Settings. Your settings match the values
+  you wrote down. **Bold whole syllables** is off.
+- T29: Open Command Prompt in the folder with the new exe. Run `TurboSkimmer.exe --version`.
+  It prints `0.2.4`.
+- T29: In Settings, choose an English **OCR language** and set **Bold ratio** to 50%.
+  Select **Bold whole syllables** and click **Save**. In Notepad, type `computer settings`.
+  Point at the text and press your overlay hotkey. You see **com**puter **set**tings. Press Esc.
+
 ## Final review (manager)
 - Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
 - Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).

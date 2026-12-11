@@ -27,6 +27,7 @@ Turbo Skimmer uses no network and never saves a screenshot.
 - [Troubleshooting](#troubleshooting)
 - [Uninstall](#uninstall)
 - [Build from source](#build-from-source)
+- [Credits](#credits)
 
 ## What you need
 
@@ -328,6 +329,10 @@ Sources for the registry values:
 - **Live mode and small changes.** If a small area changes back and forth quickly (a tooltip shown twice, a
   Play/Pause button), live mode can show old words there until the next change. To read the screen again,
   press Ctrl+Alt+Shift+B two times (stop and start live mode).
+- **Bold whole syllables.** The syllable breaks come from hyphenation rules for English and Dutch. In some
+  words, a hyphenation break is not where you hear the syllable break. Turbo Skimmer uses the rules of the OCR
+  language: with an English OCR language, Dutch words get the English rules. For Dutch text, choose Dutch as
+  the **OCR language**. Other languages keep the normal bold ratio.
 - **Windows text recognition.** Microsoft supports the Windows text recognition only for apps with a package
   identity (apps from an installer package or the Store). Turbo Skimmer is a single exe without a package,
   and the text recognition works on Windows 10 and 11 today. A later Windows update can block this. Then

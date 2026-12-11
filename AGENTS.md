@@ -35,6 +35,13 @@ bash scripts/ci/check.sh
   (tag `turboskimmer-check:local`), copies the source without `.git`, `bin` and `obj` to a temp folder, and runs
   `check.sh` there with `--network none --user 1000:1000`.
 - Test results go to `TestResults/<project>/<project>.trx` (git-ignored).
+- A skipped Windows test passes, and its SKIPPED line shows only in the TRX StdOut (incident I4). Before you
+  report, search the TRX: `grep -o "SKIPPED[^<&]*" TestResults/TurboSkimmer.Windows.Tests/TurboSkimmer.Windows.Tests.trx`.
+  `CaptureExclusionTests` skips when the Windows session is locked (`LogonUI.exe` runs) or the display is off.
+- After each merge, Agent Manager runs `package.ps1` on this PC outside any sandbox (a host build). Its history
+  is in `projects/turbobionica/repo/.manager/builds/history.json`, its TRX files in
+  `projects/turbobionica/builds/development/TestResults/`. A task that changes no `src/` or `tests/` file can
+  use that TRX as Windows evidence: match its `<Times>` to the build start, and search it for SKIPPED.
 - Run from source: `dotnet run --project src/TurboSkimmer.App`.
 - Version: `TurboSkimmer.exe --version` prints the version (from `Directory.Build.props`) and exits 0.
 - Self-test (no window, no screen capture, T6): `dotnet run --project src/TurboSkimmer.App -- --self-test`.

@@ -1,8 +1,8 @@
 # Turbo Skimmer: final report
 
-Version 0.2.3, final review on 2026-11-16 (branch `development`, commit 40257f4). Earlier final reviews: 0.1.0
-on 2026-11-14 and 0.2.2 on 2026-11-15. Brief: `docs/brief/bold-reader-prompt.md`. Plan: `docs/PLAN.md`. User
-guide: `README.md`.
+Version 0.2.4, final review on 2026-12-11 (branch `development`, commit 5da0873). Earlier final reviews: 0.1.0
+on 2026-11-14, 0.2.2 on 2026-11-15 and 0.2.3 on 2026-11-16. Brief: `docs/brief/bold-reader-prompt.md`. Plan:
+`docs/PLAN.md`. User guide: `README.md`.
 
 ## What was built
 
@@ -18,6 +18,9 @@ Turbo Skimmer is a Windows tray app (Windows 10 2004 or newer, Windows 11, x64).
   clicks and types. Ctrl+Alt+B or Esc closes the live overlay, and the switch stays on.
 - Extras: an option that fades the rest of each word, a dim option, a settings window, start with Windows,
   `--uninstall`, `--self-test`, app and tray icons.
+- The option **Bold whole syllables** (off by default) ends each bold part at the syllable break closest to the
+  bold ratio. It uses US English or Dutch hyphenation patterns, chosen by the OCR language of the text. Other
+  languages keep the letter rule (R10).
 - Privacy: at each normal start, the app excludes `TurboSkimmer.exe` from Windows Error Reporting for the
   user's account. The settings window has three optional Windows privacy options for the whole account (off by
   default, HKCU only, with a backup for undo).
@@ -28,9 +31,9 @@ Turbo Skimmer is a Windows tray app (Windows 10 2004 or newer, Windows 11, x64).
 
 The code has two parts:
 
-- `src/TurboSkimmer.Core`: pure logic without Windows APIs (bolding rule, settings, hotkey text, pixel
-  geometry, colour sampling, word fade, OCR tiling, overlay layout, dim mask, live-mode change tracking and
-  session counts, the privacy option values).
+- `src/TurboSkimmer.Core`: pure logic without Windows APIs (bolding rule, syllable breaks from the embedded
+  hyphenation patterns, settings, hotkey text, pixel geometry, colour sampling, word fade, OCR tiling, overlay
+  layout, dim mask, live-mode change tracking and session counts, the privacy option values).
 - `src/TurboSkimmer.App`: the WinExe (capture, OCR service, WPF measurer and renderer, overlay window, hooks,
   hotkeys, tray, settings window, autostart, privacy registry writes, self-test).
 
@@ -43,27 +46,31 @@ The code has two parts:
 | 0.2.1 | 2026-11-15 | T17–T18 | Live mode is a switch that stays on. The first live overlay shows in about 0.5–0.7 s. |
 | 0.2.2 | 2026-11-15 | T19–T21 | The tooltip shows "hotkey in use" before "live mode on". The settings window follows switch changes from the hotkey and the tray. A small change hides only the words on the changed tiles, so the overlay stays on busy pages. |
 | 0.2.3 | 2026-11-16 | T22–T26 | Crash reports of Turbo Skimmer stay on the PC. Three optional Windows privacy options for the account. Two zips: portable and requires-dotnet10. A damaged privacy backup file is handled. The README troubleshooting text is fixed. Stable Windows tests (T26). |
+| 0.2.4 | 2026-12-11 | T27–T29 | The option "Bold whole syllables" for English and Dutch text (R31), also in live mode. The settings window shows it in the preview and says when the OCR language has no syllable rules. The README has a "Credits" section with the pattern licences. |
 
-## Final checks (2026-11-16, fresh clone of commit 40257f4)
+## Final checks (2026-12-11, fresh clone of commit 5da0873)
 
 | Command | Result |
 |---------|--------|
-| `bash scripts/ci/check.sh` on Windows (session unlocked, display on) | Passed in 56 s. Core.Tests 829/829, Windows.Tests 530/530, 0 warnings. No SKIPPED line: `CaptureExclusionTests` ran its assertions, and all 22 `PrivacyRegistryTests` cases and `Capture_64x64AtPrimaryTopLeft` passed. |
-| `bash scripts/ci/check-in-docker.sh` (Linux, offline, user 1000, copy without `bin` and `obj`) | Passed. Core.Tests 829/829. Windows.Tests SKIPPED (needs Windows). |
-| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release\package.ps1` (T23, commit 52a9d8c) | Passed. Core 829/829, Windows 528/528. Both zips hold only `TurboSkimmer.exe` and `README.md`. Both exes print `0.2.3`. Each build passed 3 self-tests with `Result: PASS`. Host traces: self-contained (portable) and framework-dependent (requires-dotnet10). |
-| Manager run of both 0.2.3 exes from the zips (`--self-test --report`) | Both exit 0 with `Result: PASS`. The zipped `README.md` is the same as the repository file. Product version `0.2.3`. |
+| `bash scripts/ci/check.sh` on Windows | Passed in 81 s. Core.Tests 1076/1076, Windows.Tests 569/569, 0 warnings. The Windows session was locked, so `CaptureExclusionTests` printed one SKIPPED line ("is the display off?"). |
+| `bash scripts/ci/check-in-docker.sh` (Linux, offline, user 1000, copy without `bin` and `obj`) | Passed. Core.Tests 1076/1076, 0 warnings. Windows.Tests SKIPPED (needs Windows). |
+| Agent Manager host build #34 (`package.ps1` at 1b57b36, the T28 merge) | Passed. Core 1076/1076, Windows 569/569, no SKIPPED line in the TRX: `CaptureExclusionTests` ran its assertions with the session unlocked. Both builds passed 3 self-tests each. |
+| Manager run of both 0.2.4 exes from the T29 zips (`--version`, `--self-test --report`) | Both print `0.2.4` and exit 0 with `Result: PASS`. Product version `0.2.4`. Each zip holds only `TurboSkimmer.exe` and `README.md`. The zipped README has the same text as the repository file at 5da0873 (LF line endings). |
 
-- After 52a9d8c, only `tests/` (T26) and manager notes changed. The 0.2.3 zips contain the current app code
-  and README.
+- From 1b57b36 to 5da0873, T29 changed only `Directory.Build.props` (the version), `README.md` and
+  `docs/MANUAL-TESTS.md`. So the unlocked run of build #34 covers the 0.2.4 code. Agent Manager's host builds
+  after the merge make the release zips; the dashboard keeps their files in `.manager/builds/<build id>/`.
 - The repository has no stray files. `git status --ignored` lists only ignored build output (`bin`, `obj`,
-  `TestResults`, `release-artifacts`) and Agent Manager's folders.
+  `TestResults`, `release-artifacts`) and Agent Manager's folders. The manager deleted the T20–T29 scratch
+  logs and folders that workers left in `%TEMP%` (118 MiB) and the T29 folder `%TEMP%\t29-failure-a94d`.
 
 ## Measured numbers
 
 | What | Value | Source |
 |------|-------|--------|
-| OCR + layout + render, dense 2560x1440 page (3617 words) | 623 ms portable, 606 ms requires-dotnet10 (medians of 3; limit 2000 ms) | `package.ps1` of 0.2.3 (T23) |
-| First pipeline of the published exe | 306 ms portable, 231 ms requires-dotnet10 (medians of 10 fresh runs on an idle PC) | T23 measurement |
+| OCR + layout + render, dense 2560x1440 page (3617 words) | 588 ms portable, 649 ms requires-dotnet10 (medians of 3; limit 2000 ms) | host build #34 (`package.ps1`, 0.2.4 code) |
+| First pipeline of the published exe | 363 ms portable, 231 ms requires-dotnet10 (medians of 3) | host build #34 |
+| Syllable breaks, 5000 mixed words | 7.1 ms English, 9.4 ms Dutch (medians; R10 only: 4.4 and 1.7 ms; limit 200 ms). Pattern parse 1.9 ms (4938 patterns) and 5.7 ms (12724 patterns) | `SyllableSplitPerformanceTests`, final check on Windows |
 | Hotkey to overlay, 1440p page, without capture | 894 ms first press, then 616 to 639 ms | T7 review |
 | First live overlay after the switch turns on | about 0.5 to 0.7 s | T17 |
 | Alignment, 12 synthetic pages (100% and 150%, light and dark) | 98.8% to 100% of the words read again; offset median 0 px, 95th percentile at most 1 px | self-test |
@@ -71,8 +78,8 @@ The code has two parts:
 | Cover colour | largest difference from the page background 0 per channel | self-test |
 | Overlay layout, 1500 words at 1440p | about 14 ms | T5 |
 | Live-mode tile signature, 1440p frame | 0.15 ms | T13 |
-| Portable zip / exe | 89.4 MiB / 248.2 MiB | `package.ps1` of 0.2.3 |
-| requires-dotnet10 zip / exe | 6.5 MiB / 26.4 MiB | `package.ps1` of 0.2.3 |
+| Portable zip / exe | 89.5 MiB / 248.5 MiB | host build #34 |
+| requires-dotnet10 zip / exe | 6.6 MiB / 26.5 MiB | host build #34 |
 | Windows test run time after T26 | about 53 to 55 s per run (10 runs, 0 failures) | T26 |
 
 ## Requirements and implementation
@@ -109,11 +116,12 @@ The code has two parts:
 | R28 | Live mode is a saved switch; the first live overlay is as fast as the normal one (T17, T19) | `App/Overlay/OverlayController.cs`, `App/Overlay/LiveModeLoop.cs`, `App/Tray/TrayIcon.cs`, `App/Tray/TrayText.cs`, settings window | `OverlayControllerLiveSwitchTests`, `LiveModeLoopStartTests`, `TrayIconTests`, `TrayTextTests`, `SettingsWindowTests` |
 | R29 | Crash reports stay on the PC; three account-wide Windows privacy options, off by default, with a warning (T22, T25) | `App/Privacy/CrashReportPrivacy.cs`, `App/Privacy/PrivacyRegistry.cs`, `App/Privacy/PrivacySession.cs`, `App/Privacy/PrivacyBackupStore.cs`, `Core/Privacy/PrivacyOptions.cs`, settings window, `--uninstall` | `PrivacyOptionsTests`, `PrivacyRegistryTests`, `PrivacySessionTests`, `PrivacyWindowTests`, `PrivacyGuardTests` |
 | R30 | Two release zips: portable and requires-dotnet10; both pass `--version` and `--self-test` (T24, T23) | `scripts/release/package.ps1`, `README.md` ("What you need", "Install and start") | `scripts/release/package.Tests.ps1`; `package.ps1` checks each publish folder, host trace, version and self-test |
+| R31 | "Bold whole syllables": the bold part ends at the syllable break closest to the R10 count (tie: the earlier break; no break: R10). Off by default. English and Dutch, chosen by the OCR language (T27, T28) | `Core/Bolding/Hyphenator.cs`, `Core/Bolding/TexPatternFile.cs`, `Core/Bolding/SyllableLanguage.cs`, `Core/Bolding/Patterns/*.tex` (embedded), `Core/Bolding/BoldSplitter.cs`, `Core/Layout/LayoutOptions.cs`, `Core/Settings/AppSettings.cs` (`boldSyllables`), `App/Ocr/OcrService.cs` (`OcrPage.LanguageTag`), `App/Ocr/IOcrLanguages.cs`, `App/Overlay/LiveModeLoop.cs`, settings window, `README.md` ("Credits") | `HyphenatorTests`, `SyllableLanguageTests`, `SyllableSplitTests`, `SyllableSplitPerformanceTests`, `OverlayLayoutSyllableTests`, `LayoutOptionsTests`, `SettingsStoreTests`, `OcrServiceTests`, `SyllableOverlayTests`, `SyllableLanguageFlowTests`, `SettingsWindowTests`, `AppHostTests` |
 
-Four requirements have less automated coverage than their text:
+Five requirements have less automated coverage than their text:
 
 - **R16 (under 1 s).** The automated limit is 2000 ms (`SelfTest.MaxPipelineMs`), so that a busy PC does not
-  fail the tests. Above 1000 ms the self-test gives a warning. Measured: 606 to 623 ms (self-test of 0.2.3), 616
+  fail the tests. Above 1000 ms the self-test gives a warning. Measured: 588 to 649 ms (self-test of 0.2.4), 616
   to 894 ms (hotkey to overlay). A manual item in `docs/MANUAL-TESTS.md` (Final review) checks the 1 s target.
 - **R13 (125% scale, multi-monitor).** The self-test checks 100% and 150% only. Because the overlay uses
   physical pixels 1:1 (D3), alignment does not depend on the scale. Manual items check 125% and multi-monitor.
@@ -123,6 +131,9 @@ Four requirements have less automated coverage than their text:
 - **R29 (the effect inside Windows).** The tests write the same values under a test key
   (`HKCU\Software\TurboSkimmer.Tests\<guid>`), never under the real Windows keys. Manual items of T22, T23 and
   T25 check the real values in Registry Editor.
+- **R31 (Dutch with the real Windows OCR).** The build PC has only the en-US and en-GB OCR languages. The Dutch
+  flow (OCR tag `nl-NL` to the Dutch patterns) is tested with a fake OCR language list and a fake OCR page. The
+  Dutch item of T28 in `docs/MANUAL-TESTS.md` checks it with the real Dutch OCR language.
 
 ## Decisions that changed the brief
 
@@ -138,6 +149,10 @@ Four requirements have less automated coverage than their text:
   clicks, typing and window switches do not close it.
 - Live mode is a switch that stays on (R28, the user's request on 2026-11-15). The brief had a second hotkey
   that started one live session.
+- Bold whole syllables (R31, the user's request on 2026-12-10). The syllable breaks come from Liang hyphenation
+  patterns (`hyph-en-us.tex` and `hyph-nl.tex` from hyph-utf8), embedded unchanged in `TurboSkimmer.Core`
+  with their licence notices in `README.md` and `THIRD-PARTY-NOTICES.md` (D15). No NuGet package, no network,
+  no Windows API. English and Dutch only; Japanese is out of scope (the user's decision).
 - Words without letters, and words with unreliable colours, are not redrawn (D5).
 - Two test exceptions to "no screen capture, no windows" (AGENTS.md safety rules): a 64x64 in-memory capture
   test, and a 32x32 pattern window for less than 300 ms that proves the capture exclusion.
@@ -165,15 +180,21 @@ The user-facing items are also in `README.md` ("Known limits", "Install and star
   settings window and the README say this.
 - With **Start with Windows** on, each start writes the path of the exe that runs. If the user starts the
   other build once, Windows starts that build at the next sign-in.
+- Bold whole syllables: a hyphenation break is not always the spoken syllable break (D15). Only English and
+  Dutch have rules. Dutch text needs the Dutch OCR language in Windows: with an English OCR language, Dutch
+  words get the English rules (the user accepts this).
 - `CaptureExclusionTests` prints SKIPPED when the Windows session is locked or the display is off. Run the
-  Windows tests with the session unlocked before a release.
+  Windows tests with the session unlocked before a release. A skip shows only in the TRX StdOut: search it
+  for `SKIPPED` (incident I4).
 
 ## What the user still does
 
-- Run `docs/MANUAL-TESTS.md`: the sections T22 to T25 for the 0.2.3 features, and "Final review" at the end.
-  The automated tests do not show the overlay on the real screen and do not press real keys.
-- Install 0.2.3 (README, "Update to a new version"). The zips are in
-  `projects/turbobionica/agents/devops/release-artifacts/`: `TurboSkimmer-0.2.3-win-x64-portable.zip` (the
-  default) or `TurboSkimmer-0.2.3-win-x64-requires-dotnet10.zip`.
+- Run `docs/MANUAL-TESTS.md`: the sections T28 and T29 for the 0.2.4 features, and "Final review" at the end.
+  If not done yet, also run T22 to T25 (0.2.3). The automated tests do not show the overlay on the real screen
+  and do not press real keys.
+- Install 0.2.4 (README, "Update to a new version"): `TurboSkimmer-0.2.4-win-x64-portable.zip` (the default)
+  or `TurboSkimmer-0.2.4-win-x64-requires-dotnet10.zip`. Take them from the newest passed build of
+  `development` in Agent Manager (Builds). The T29 zips in
+  `projects/turbobionica/agents/outsource-chatgpt/release-artifacts/` contain the same code.
 - If live mode does not show the bold text on a page, send the last "Live mode summary" line from `errors.log`
   (README, "Live mode does not show the bold text").

@@ -20,7 +20,8 @@ internal sealed class LoopRig
         Loop = new LiveModeLoop(() => Settings, Screen, Ocr, Renderer, Surface, Notifier, Log, Clock);
     }
 
-    public AppSettings Settings { get; }
+    /// <summary>The settings that the loop reads. A test can change them while the loop runs.</summary>
+    public AppSettings Settings { get; set; }
 
     public int Seed { get; set; } = 1;
 

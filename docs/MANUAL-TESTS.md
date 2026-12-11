@@ -279,6 +279,56 @@ Start with version 0.2.2 or older installed and running, with **Start with Windo
   `JsonException`, but not `this is not JSON`. Afterwards, set **Tailored experiences** in Windows Settings >
   Privacy & security > Diagnostics & feedback back to the value that you wrote down.
 
+## T28 Bold whole syllables
+
+Before these items, open Turbo Skimmer Settings and write down the **OCR language** and the **Bold ratio**.
+Open Notepad, set the font size to 20 (Format > Font), and type this line:
+`computer settings together another different beginning information`.
+
+- T28: Open Turbo Skimmer Settings. Below the **Bold ratio** preview, the box **Bold whole syllables** is clear.
+  Its hint names English and Dutch text, and the Dutch OCR language in Windows Settings > Time & language >
+  Language & region. Set **OCR language** to an English language (or **Automatic (Windows language)** on an
+  English Windows). No "Not available" line shows below the hint. Set **Bold ratio** to 50% and select
+  **Bold whole syllables**. In the preview, **beco**mes, **anot**her and **rat**io change to **be**comes,
+  **an**other and **ra**tio. Click **Cancel**. Open Settings again: the box is clear. Select the box and click
+  **Restore defaults**: the box is clear again. Click **Cancel**.
+- T28: English text, bold ratio 50%. In Settings, keep the English OCR language from the item above, set
+  **Bold ratio** to 50%, clear **Bold whole syllables** and click **Save**. Click in Notepad and press Ctrl+Alt+B.
+  The bold parts are **comp**uter **sett**ings **toge**ther **anot**her **diffe**rent **begin**ning
+  **inform**ation. Press Esc. In Settings, select **Bold whole syllables** and click **Save**. Press Ctrl+Alt+B.
+  The bold parts are **com**puter **set**tings **to**gether **an**other **differ**ent **begin**ning
+  **infor**mation. Press Esc.
+- T28: English text, bold ratio 40%. Do the item above again with **Bold ratio** at 40%. With the box clear, the
+  bold parts are **comp**uter **sett**ings **toge**ther **ano**ther **diff**erent **begi**nning **infor**mation.
+  With the box selected, they are **com**puter **set**tings **to**gether **an**other **dif**ferent **begin**ning
+  **infor**mation.
+- T28: Dutch text. If Windows has no Dutch language, add Dutch in Windows Settings > Time & language >
+  Language & region. In Turbo Skimmer Settings, choose the Dutch item in **OCR language** (for example
+  **Dutch (Netherlands)**). No "Not available" line shows. Set **Bold ratio** to 50% and select
+  **Bold whole syllables**. The preview shows a Dutch sentence that starts with **Le**zen, with **letter**type
+  near the end. Click **Save**. In Notepad, type this new line:
+  `lettertype voorbeeld verhouding makkelijker belangrijk venster`. Press Ctrl+Alt+B. The bold parts on that line are **letter**type **voor**beeld
+  **verhou**ding **makke**lijker **belang**rijk **ven**ster. Press Esc. In Settings, clear the box and click
+  **Save**. Press Ctrl+Alt+B. The bold parts are **lette**rtype **voorb**eeld **verho**uding **makkel**ijker
+  **belan**grijk **vens**ter. Press Esc.
+- T28: An OCR language without syllable rules. In Settings, choose an **OCR language** that is not English or
+  Dutch, for example German. If the list has none, add one (for example German) in Windows Settings >
+  Time & language > Language & region, or skip this item. Below the hint, this line appears:
+  "Not available for German (Germany): the normal bold ratio is used." (with the name of your language).
+  Select **Bold whole syllables**: the preview does not change. Choose an English OCR language: the line
+  disappears. Choose the other language again, keep the box selected, set **Bold ratio** to 50% and click
+  **Save**. Press Ctrl+Alt+B on the English line in Notepad. The bold parts are the same as with the box clear:
+  **comp**uter **sett**ings **toge**ther **anot**her. Press Esc.
+- T28: Live mode. In Settings, choose an English OCR language, set **Bold ratio** to 50%, select
+  **Bold whole syllables** and click **Save**. Click in Notepad and press Ctrl+Alt+Shift+B. In less than a
+  second, the bold parts are **com**puter **set**tings **to**gether **an**other. Type a space and the word
+  `remember` at the end of the English line. In about a second, the new word gets the bold part **remem**ber. Press Ctrl+Alt+Shift+B to
+  turn live mode off. In Settings, clear **Bold whole syllables** and click **Save**. Press Ctrl+Alt+Shift+B.
+  The bold parts are **comp**uter **sett**ings **toge**ther **anot**her **reme**mber. Press Ctrl+Alt+Shift+B to
+  turn live mode off.
+- T28: Afterwards, set **OCR language** and **Bold ratio** back to the values that you wrote down, and click
+  **Save**.
+
 ## Final review (manager)
 - Final: Set the display scale to 125% (Settings > System > Display > Scale). Open a web page with text and press Ctrl+Alt+B. The bold words cover the original words exactly, as at 100% and 150%. The automated self-test checks only 100% and 150%.
 - Final: Open a long web page and press Ctrl+Alt+B. Read the "Last overlay" time in the tray icon tooltip. It is under 1000 ms (the automated tests allow up to 2000 ms, so that a busy PC does not fail them).

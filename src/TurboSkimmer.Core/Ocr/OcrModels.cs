@@ -80,6 +80,11 @@ public sealed record OcrPage(int Width, int Height, IReadOnlyList<OcrLineBox> Li
     /// <summary>The recognised lines.</summary>
     public IReadOnlyList<OcrLineBox> Lines { get; init; } = Lines ?? throw new ArgumentNullException(nameof(Lines));
 
+    /// <summary>The BCP-47 tag of the language that the OCR engine used for this page (for example "en-US"), also
+    /// when the setting is "auto". Null when it is not known. The layout uses it for syllable breaks (R31).</summary>
+    /// <remarks>A copy made with <c>with</c> (for example <see cref="Offset"/>) keeps the tag.</remarks>
+    public string? LanguageTag { get; init; }
+
     /// <summary>The number of words on all lines.</summary>
     public int WordCount => Lines.Sum(line => line.Words.Count);
 
@@ -103,11 +108,14 @@ public sealed record OcrPage(int Width, int Height, IReadOnlyList<OcrLineBox> Li
         return this with { Lines = lines };
     }
 
-    /// <summary>Two pages are equal when they have the same size and equal lines in the same order.</summary>
+    /// <summary>Two pages are equal when they have the same size, the same language tag (the case does not matter)
+    /// and equal lines in the same order.</summary>
     public bool Equals(OcrPage? other) =>
         other is not null &&
         (ReferenceEquals(this, other) ||
-         (Width == other.Width && Height == other.Height && Lines.SequenceEqual(other.Lines)));
+         (Width == other.Width && Height == other.Height &&
+          string.Equals(LanguageTag, other.LanguageTag, StringComparison.OrdinalIgnoreCase) &&
+          Lines.SequenceEqual(other.Lines)));
 
     /// <inheritdoc />
     public override int GetHashCode()
@@ -115,6 +123,7 @@ public sealed record OcrPage(int Width, int Height, IReadOnlyList<OcrLineBox> Li
         var hash = new HashCode();
         hash.Add(Width);
         hash.Add(Height);
+        hash.Add(LanguageTag, StringComparer.OrdinalIgnoreCase);
         foreach (OcrLineBox line in Lines)
         {
             hash.Add(line);

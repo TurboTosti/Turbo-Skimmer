@@ -94,6 +94,9 @@ seconds longer with the portable build: it unpacks its own helper files to `%TEM
 
 The bold text is a still picture over your screen. The program below it continues to run.
 
+Turn on **Bold whole syllables** in Settings to end each bold start at a syllable break, for example **com**puter
+instead of **comp**uter. It works for English and Dutch text; for Dutch text, choose Dutch as the OCR language.
+
 Turn on **Fade the rest of each word** in Settings to make each bold start stand out more.
 **Fade strength** moves the remaining letters toward the page background colour, from 10% to 80% (default 40%).
 The preview shows the effect. It works in normal and live mode, with screen dimming on or off.
@@ -180,6 +183,7 @@ at once; you do not need to restart Turbo Skimmer. **Cancel** (or Esc) closes th
 | **Live mode hotkey** | The key combination that turns live mode on and off. It must be different from the hotkey. | Ctrl+Alt+Shift+B |
 | **Live mode (keep the bold text up to date)** | When this is on, the hotkey shows the bold text in live mode: it stays up to date while you scroll and read. Esc closes it, and live mode stays on for the next time. The live mode hotkey and the tray menu also turn it on and off. | Off |
 | **Bold ratio** | How much of each word with 5 or more letters is bold, from 10% to 90%. Shorter words always get 1 bold letter (1 to 3 letters) or 2 bold letters (4 letters). The preview under the slider shows the result. | 50% |
+| **Bold whole syllables** | The bold part of each word ends at a syllable break, as close as possible to the bold ratio: for example **com**puter and **set**tings instead of **comp**uter and **sett**ings. Works for English and Dutch text. Turbo Skimmer uses the rules of the OCR language that reads the text (for **Automatic**, the language that Windows chose). For Dutch text, add Dutch in Windows Settings > Time & language > Language & region, and choose **Dutch** as the **OCR language**. With other OCR languages, the normal bold ratio is used, and the settings window shows "Not available for" and the language name under the hint. The preview shows the result, with a Dutch sentence when the OCR language is Dutch. | Off |
 | **Font** | The font of the redrawn words. | Segoe UI |
 | **Fade the rest of each word** | Fades the part after each bold start toward the page background colour. Bold starts and leading punctuation keep their colour. | Off |
 | **Fade strength** | How much the remaining letters fade, from 10% to 80%. Available when fading is on. | 40% |

@@ -1,11 +1,16 @@
 using System.IO;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using TurboSkimmer.Bolding;
 using TurboSkimmer.Hotkeys;
 using TurboSkimmer.Interop;
+using TurboSkimmer.Ocr;
 using TurboSkimmer.Overlay;
 using TurboSkimmer.Settings;
 using TurboSkimmer.Startup;
 using TurboSkimmer.Tray;
 using TurboSkimmer.Windows.Tests.TestSupport;
+using Xunit.Abstractions;
 using Forms = System.Windows.Forms;
 
 namespace TurboSkimmer.Windows.Tests.Startup;
@@ -18,7 +23,7 @@ namespace TurboSkimmer.Windows.Tests.Startup;
 /// The settings item tests load the SettingsWindow XAML, so the class is in <see cref="XamlCollection"/>.
 /// </summary>
 [Collection(XamlCollection.Name)]
-public sealed class AppHostTests : IDisposable
+public sealed class AppHostTests(ITestOutputHelper output) : IDisposable
 {
     private readonly TempFolder _folder = new();
 
@@ -298,6 +303,72 @@ public sealed class AppHostTests : IDisposable
         });
     }
 
+    /// <summary>T28: "Bold whole syllables" turned on starts a new warm-up, so the first overlay does not load the
+    /// syllable patterns. Other bold changes and the switch turned off need no warm-up.</summary>
+    [Fact]
+    public void SettingsSave_BoldSyllablesTurnedOn_WarmsUpAgain()
+    {
+        WriteSettings(new AppSettings { Enabled = false, Hotkey = Key("F13"), LiveHotkey = Key("F14") });
+        StaRunner.Run(() =>
+        {
+            using Rig rig = new(SettingsPath);
+            rig.Host.Start();
+            Assert.Equal(1, rig.WarmUps);
+            Assert.False(rig.WarmedUp[^1].BoldSyllables);
+
+            rig.Settings.Save(rig.Settings.Current with { BoldRatio = 0.6 });
+            Assert.Equal(1, rig.WarmUps);
+
+            rig.Settings.Save(rig.Settings.Current with { BoldSyllables = true });
+            Assert.Equal(2, rig.WarmUps);
+            Assert.True(rig.WarmedUp[^1].BoldSyllables);
+
+            rig.Settings.Save(rig.Settings.Current with { BoldSyllables = false });
+            Assert.Equal(2, rig.WarmUps);
+        });
+    }
+
+    /// <summary>T28: with the OCR language "auto", the settings window gets the language that Windows OCR really
+    /// reads. The "Not available" line and the preview language follow it.</summary>
+    [Fact]
+    public void SettingsItem_AutoOcrLanguage_TheWindowUsesTheLanguageThatWindowsChose()
+    {
+        WriteSettings(new AppSettings
+        {
+            Enabled = false, Hotkey = Key("F15"), LiveHotkey = Key("F16"), OcrLanguage = AppSettings.AutoOcrLanguage,
+            BoldSyllables = true,
+        });
+        OcrLanguageOption? auto = new OcrService().GetAutoLanguage();
+        SyllableLanguage rules = SyllableLanguages.FromOcrTag(auto?.Tag);
+        StaRunner.Run(() =>
+        {
+            using Rig rig = new(SettingsPath);
+            SettingsWindow? window = null;
+            rig.Host.PresentSettings = presented => window = presented;
+            rig.Host.Start();
+
+            rig.Tray.Item("Settings…").PerformClick();
+
+            Assert.NotNull(window);
+            try
+            {
+                string note = ((TextBlock)window.FindName("SyllableNote")).Text;
+                Run[] runs = [.. ((TextBlock)window.FindName("Preview")).Inlines.OfType<Run>()];
+                string expectedNote = auto is null || rules != SyllableLanguage.None
+                    ? ""
+                    : $"Not available for {auto.DisplayName}: the normal bold ratio is used.";
+                string sentence = rules == SyllableLanguage.Dutch ? SettingsWindow.DutchPreviewText : SettingsWindow.PreviewText;
+                output.WriteLine($"auto reads {auto?.Tag} ({auto?.DisplayName}); syllable rules: {rules}.");
+                Assert.Equal(expectedNote, note);
+                Assert.Equal(sentence + " ", string.Concat(runs.Select(run => run.Text)));
+                // Three runs per word: lead, bold part, rest. The bold parts use the rules of the auto language.
+                Assert.Equal(sentence.Split(' ').Select(word => BoldSplitter.Split(word, rig.Settings.Current.BoldRatio, rules).Bold),
+                    runs.Where((_, index) => index % 3 == 1).Select(run => run.Text));
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public void TrayEnabledItem_DisableWhileLive_StopsLiveModeAndKeepsTheSwitch()
     {
@@ -489,9 +560,9 @@ public sealed class AppHostTests : IDisposable
             Tray = new TrayIcon(Settings, visible: false);
             Controller = new ControllerRig { SettingsSource = () => Settings.Current };
             Host = new AppHost(Settings, Hotkeys, Controller.Controller, Tray, Log, MessageBoxes.Add, () => Shutdowns++,
-                _ =>
+                settings =>
                 {
-                    WarmUps++;
+                    WarmedUp.Add(settings);
                     return Task.CompletedTask;
                 });
         }
@@ -512,7 +583,10 @@ public sealed class AppHostTests : IDisposable
 
         public int Shutdowns { get; private set; }
 
-        public int WarmUps { get; private set; }
+        public int WarmUps => WarmedUp.Count;
+
+        /// <summary>The settings of each warm-up.</summary>
+        public List<AppSettings> WarmedUp { get; } = [];
 
         public void Dispose() => Host.Dispose();
     }

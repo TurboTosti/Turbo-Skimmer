@@ -121,10 +121,14 @@ internal sealed class FakeRenderer : IOverlayRenderer
     /// <summary>The pages of all calls, in order.</summary>
     public List<OcrPage> Pages { get; } = [];
 
+    /// <summary>The settings of all calls, in order.</summary>
+    public List<AppSettings> Settings { get; } = [];
+
     public Task<RenderedOverlay> RenderAsync(OcrPage page, PixelBuffer pixels, AppSettings settings, CancellationToken cancellationToken)
     {
         Calls++;
         Pages.Add(page);
+        Settings.Add(settings);
         Journal?.Add("render");
         if (Error is not null)
         {
@@ -149,6 +153,9 @@ internal sealed class FakeSurface : IOverlaySurface
     public bool IsExcludedFromCapture { get; set; } = true;
 
     public List<PixelRect> Shown { get; } = [];
+
+    /// <summary>The bitmaps of all shows, in order. In memory only.</summary>
+    public List<BitmapSource> Bitmaps { get; } = [];
 
     public List<string>? Journal { get; set; }
 
@@ -180,6 +187,7 @@ internal sealed class FakeSurface : IOverlaySurface
         }
 
         Shown.Add(screenRect);
+        Bitmaps.Add(bitmap);
         IsVisible = true;
         IsConcealed = false;
         OnShow?.Invoke();

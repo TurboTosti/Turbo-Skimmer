@@ -4,6 +4,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using TurboSkimmer.Bolding;
 using TurboSkimmer.Hotkeys;
+using TurboSkimmer.Ocr;
 using TurboSkimmer.Settings;
 using TurboSkimmer.Windows.Tests.TestSupport;
 
@@ -302,22 +303,264 @@ public sealed class SettingsWindowTests
         });
     }
 
+    /// <summary>The hint of "Bold whole syllables" (T28 task text).</summary>
+    private const string SyllablesHint =
+        "The bold part of each word ends at a syllable break, as close as possible to the bold ratio. Works for English " +
+        "and Dutch text. Turbo Skimmer uses the rules of the OCR language: for Dutch text, add Dutch in Windows Settings " +
+        "> Time & language > Language & region, and choose Dutch as the OCR language. With other OCR languages, the " +
+        "normal bold ratio is used.";
+
+    /// <summary>The installed OCR languages of the syllable tests.</summary>
+    private static readonly OcrLanguageOption[] Installed =
+    [
+        new("en-US", "English (United States)"),
+        new("nl-NL", "Dutch (Netherlands)"),
+        new("de-DE", "German (Germany)"),
+    ];
+
+    /// <summary>T28: the checkbox is below the bold ratio and its preview, with the hint and the note below it.</summary>
+    [Fact]
+    public void BoldSyllablesCheckBox_BelowTheBoldRatio_HasTheTextAndTheHint()
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (_, _, SettingsWindow window) = Open(folder, new AppSettings(), Installed);
+            try
+            {
+                var box = (CheckBox)window.FindName("BoldSyllables");
+                var hint = (TextBlock)window.FindName("BoldSyllablesHint");
+                var note = (TextBlock)window.FindName("SyllableNote");
+                Assert.Equal("Bold whole s_yllables", box.Content);
+                Assert.False(box.IsChecked);
+                Assert.Equal(SyllablesHint, hint.Text);
+                Assert.Contains("choose Dutch as the OCR language", hint.Text, StringComparison.Ordinal);
+
+                var panel = (StackPanel)box.Parent;
+                int ratio = panel.Children.IndexOf((UIElement)((Slider)window.FindName("Ratio")).Parent);
+                int preview = panel.Children.IndexOf((UIElement)((TextBlock)window.FindName("Preview")).Parent);
+                int checkbox = panel.Children.IndexOf(box);
+                Assert.True(ratio >= 0 && ratio < preview && preview < checkbox, $"ratio {ratio}, preview {preview}, checkbox {checkbox}");
+                Assert.Equal(checkbox + 1, panel.Children.IndexOf(hint));
+                Assert.Equal(checkbox + 2, panel.Children.IndexOf(note));
+                Assert.Equal(checkbox + 3, panel.Children.IndexOf((CheckBox)window.FindName("FadeRestEnabled")));
+                Assert.False(window.IsVisible);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    /// <summary>T28: the option loads, saves, goes back to off with Restore defaults, and Cancel does not save it.</summary>
+    [Fact]
+    public void BoldSyllablesCheckBox_LoadSaveDefaultsAndCancel_HandleTheOption()
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (SettingsService settings, SettingsStore store, SettingsWindow window) =
+                Open(folder, new AppSettings { BoldSyllables = true }, Installed);
+            try
+            {
+                // Load: checked. Save with the box unchecked: off in the file and in memory.
+                var box = (CheckBox)window.FindName("BoldSyllables");
+                Assert.True(box.IsChecked);
+                Assert.True(window.ReadDraft().BoldSyllables);
+                box.IsChecked = false;
+                ClickFooterButton(window, 1);
+                Assert.False(store.Load().Settings.BoldSyllables);
+                Assert.False(settings.Current.BoldSyllables);
+
+                // Save with the box checked: on.
+                window = Reopen(window, settings);
+                box = (CheckBox)window.FindName("BoldSyllables");
+                Assert.False(box.IsChecked);
+                box.IsChecked = true;
+                ClickFooterButton(window, 1);
+                Assert.True(store.Load().Settings.BoldSyllables);
+                Assert.True(settings.Current.BoldSyllables);
+
+                // Restore defaults: unchecked (the default), nothing saved yet. Cancel: nothing saved.
+                window = Reopen(window, settings);
+                box = (CheckBox)window.FindName("BoldSyllables");
+                Assert.True(box.IsChecked);
+                ClickFooterButton(window, 0);
+                Assert.False(box.IsChecked);
+                Assert.False(window.ReadDraft().BoldSyllables);
+                Assert.True(store.Load().Settings.BoldSyllables);
+                ClickFooterButton(window, 2);
+                Assert.True(store.Load().Settings.BoldSyllables);
+                Assert.True(settings.Current.BoldSyllables);
+                Assert.False(window.IsVisible);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    /// <summary>T28: the note "Not available for ..." shows for an OCR language without syllable rules, also when
+    /// "auto" reads such a language. It does not depend on the checkbox.</summary>
+    [Theory]
+    [InlineData("en-US", null, "")]
+    [InlineData("nl-NL", null, "")]
+    [InlineData("de-DE", null, "Not available for German (Germany): the normal bold ratio is used.")]
+    [InlineData("auto", "en-GB", "")]
+    [InlineData("auto", "nl-BE", "")]
+    [InlineData("auto", "de-DE", "Not available for German (Germany): the normal bold ratio is used.")]
+    [InlineData("auto", "ja", "Not available for Japanese: the normal bold ratio is used.")]
+    [InlineData("auto", null, "")]
+    public void SyllableNote_ChosenOcrLanguage_SaysNotAvailableOnlyWithoutSyllableRules(string chosen, string? auto, string expected)
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (_, _, SettingsWindow window) = Open(folder, new AppSettings { OcrLanguage = chosen }, Installed, AutoOption(auto));
+            try
+            {
+                var note = (TextBlock)window.FindName("SyllableNote");
+                var box = (CheckBox)window.FindName("BoldSyllables");
+                foreach (bool on in new[] { false, true })
+                {
+                    box.IsChecked = on;
+                    Assert.Equal(expected, note.Text);
+                    Assert.Equal(expected.Length > 0 ? Visibility.Visible : Visibility.Collapsed, note.Visibility);
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    /// <summary>T28: the note follows a new choice in the OCR language box at once.</summary>
+    [Fact]
+    public void SyllableNote_OcrLanguageChangedInTheWindow_FollowsTheChoice()
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (_, _, SettingsWindow window) = Open(folder, new AppSettings { OcrLanguage = "en-US" }, Installed, AutoOption("de-DE"));
+            try
+            {
+                var note = (TextBlock)window.FindName("SyllableNote");
+                var language = (ComboBox)window.FindName("LanguageChoice");
+                Assert.Empty(note.Text);
+                language.SelectedValue = "de-DE";
+                Assert.Equal("Not available for German (Germany): the normal bold ratio is used.", note.Text);
+                language.SelectedValue = "nl-NL";
+                Assert.Empty(note.Text);
+                Assert.Equal(Visibility.Collapsed, note.Visibility);
+                language.SelectedValue = AppSettings.AutoOcrLanguage;
+                Assert.Equal("Not available for German (Germany): the normal bold ratio is used.", note.Text);
+                Assert.Equal(AppSettings.AutoOcrLanguage, window.ReadDraft().OcrLanguage);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    /// <summary>T28: the preview bolds whole syllables with the rules of the chosen OCR language when the box is
+    /// checked, and shows the R10 result when it is not checked or when the language has no rules. A Dutch OCR language
+    /// shows a Dutch sentence.</summary>
+    [Theory]
+    [InlineData("en-US", null, SyllableLanguage.English)]
+    [InlineData("nl-NL", null, SyllableLanguage.Dutch)]
+    [InlineData("de-DE", null, SyllableLanguage.None)]
+    [InlineData("auto", "en-GB", SyllableLanguage.English)]
+    [InlineData("auto", "nl-BE", SyllableLanguage.Dutch)]
+    [InlineData("auto", "de-DE", SyllableLanguage.None)]
+    [InlineData("auto", null, SyllableLanguage.None)]
+    public void Preview_BoldSyllables_FollowsTheCheckBoxAndTheOcrLanguage(string chosen, string? auto, SyllableLanguage expected)
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (_, _, SettingsWindow window) =
+                Open(folder, new AppSettings { OcrLanguage = chosen, BoldRatio = 0.5 }, Installed, AutoOption(auto));
+            try
+            {
+                var preview = (TextBlock)window.FindName("Preview");
+                var box = (CheckBox)window.FindName("BoldSyllables");
+                string sentence = expected == SyllableLanguage.Dutch ? SettingsWindow.DutchPreviewText : SettingsWindow.PreviewText;
+                string[] words = sentence.Split(' ');
+                string[] r10 = [.. words.Select(word => BoldSplitter.Split(word, 0.5).Bold)];
+                string[] syllables = [.. words.Select(word => BoldSplitter.Split(word, 0.5, expected).Bold)];
+
+                Assert.Equal(sentence + " ", PreviewText(preview));
+                Assert.Equal(r10, BoldParts(preview));
+                box.IsChecked = true;
+                Assert.Equal(sentence + " ", PreviewText(preview));
+                Assert.Equal(syllables, BoldParts(preview));
+                Assert.Equal(expected != SyllableLanguage.None, !r10.SequenceEqual(syllables));
+                box.IsChecked = false;
+                Assert.Equal(r10, BoldParts(preview));
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    /// <summary>T28: with the box checked, a new bold ratio moves the bold part to the syllable break closest to it.</summary>
+    [Fact]
+    public void Preview_BoldSyllablesOnAndRatioChanged_UsesTheNewRatio()
+    {
+        using var folder = new TempFolder();
+        StaRunner.Run(() =>
+        {
+            (_, _, SettingsWindow window) =
+                Open(folder, new AppSettings { OcrLanguage = "en-US", BoldRatio = 0.4, BoldSyllables = true }, Installed);
+            try
+            {
+                var preview = (TextBlock)window.FindName("Preview");
+                var ratio = (Slider)window.FindName("Ratio");
+                string[] words = SettingsWindow.PreviewText.Split(' ');
+                Assert.Equal(words.Select(word => BoldSplitter.Split(word, 0.4, SyllableLanguage.English).Bold), BoldParts(preview));
+                ratio.Value = 0.7;
+                Assert.Equal(words.Select(word => BoldSplitter.Split(word, 0.7, SyllableLanguage.English).Bold), BoldParts(preview));
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private static OcrLanguageOption? AutoOption(string? tag) => tag switch
+    {
+        null => null,
+        "en-GB" => new(tag, "English (United Kingdom)"),
+        "nl-BE" => new(tag, "Dutch (Belgium)"),
+        "de-DE" => new(tag, "German (Germany)"),
+        "ja" => new(tag, "Japanese"),
+        _ => throw new ArgumentOutOfRangeException(nameof(tag), tag, "No display name for this tag."),
+    };
+
     private static (SettingsService Settings, SettingsStore Store, SettingsWindow Window) OpenWithLiveMode(
-        TempFolder folder, bool liveMode)
+        TempFolder folder, bool liveMode) => Open(folder, new AppSettings { LiveMode = liveMode }, []);
+
+    /// <summary>Saves <paramref name="saved"/>, loads it and makes a window with the real save workflow, without hotkey
+    /// registration or registry changes. The window is not shown.</summary>
+    private static (SettingsService Settings, SettingsStore Store, SettingsWindow Window) Open(
+        TempFolder folder, AppSettings saved, IReadOnlyList<OcrLanguageOption> languages, OcrLanguageOption? autoLanguage = null)
     {
         var log = new FakeLog();
         var store = new SettingsStore(folder.Combine("settings.json"));
-        store.Save(new AppSettings { LiveMode = liveMode });
+        store.Save(saved);
         var settings = new SettingsService(store, log);
         settings.Load();
+        return (settings, store, NewWindow(settings, languages, autoLanguage));
+    }
+
+    /// <summary>A new window on the same settings, after the old one closed.</summary>
+    private static SettingsWindow Reopen(SettingsWindow closed, SettingsService settings)
+    {
+        Assert.False(closed.IsVisible);
+        closed.Close();
+        return NewWindow(settings, Installed, null);
+    }
+
+    private static SettingsWindow NewWindow(SettingsService settings, IReadOnlyList<OcrLanguageOption> languages,
+        OcrLanguageOption? autoLanguage)
+    {
+        var log = new FakeLog();
         var hotkeys = new HotkeyService();
-        // The real save workflow, without hotkey registration or registry changes.
         var editor = new SettingsEditor(settings,
             (main, live) => new(new(main, HotkeyStatus.Ok, 0), new(live, HotkeyStatus.Ok, 0)),
             () => { }, _ => { }, log);
-        var window = new SettingsWindow(settings, editor, hotkeys, log, []);
+        var window = new SettingsWindow(settings, editor, hotkeys, log, languages, autoLanguage: autoLanguage);
         window.Closed += (_, _) => hotkeys.Dispose();
-        return (settings, store, window);
+        return window;
     }
 
     /// <summary>Clicks a footer button: 0 is Restore defaults, 1 is Save, 2 is Cancel.</summary>
@@ -330,4 +573,10 @@ public sealed class SettingsWindowTests
 
     private static string BoldText(TextBlock preview) => string.Concat(preview.Inlines.OfType<Run>()
         .Where(run => run.FontWeight == FontWeights.Bold).Select(run => run.Text));
+
+    /// <summary>The bold part of each preview word: the preview has three runs per word (lead, bold, rest).</summary>
+    private static string[] BoldParts(TextBlock preview) =>
+        [.. preview.Inlines.OfType<Run>().Where((_, index) => index % 3 == 1).Select(run => run.Text)];
+
+    private static string PreviewText(TextBlock preview) => string.Concat(preview.Inlines.OfType<Run>().Select(run => run.Text));
 }

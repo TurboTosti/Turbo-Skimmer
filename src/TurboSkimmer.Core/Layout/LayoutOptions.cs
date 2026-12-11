@@ -73,9 +73,19 @@ public sealed record LayoutOptions
     /// (the default), the bold part follows the R10 rule only.</summary>
     public SyllableLanguage SyllableLanguage { get; init; } = SyllableLanguage.None;
 
-    /// <summary>The options of the app: the bold ratio and the font of the user's settings, the box padding of
-    /// Windows OCR (<see cref="WindowsOcrBoxPaddingPx"/>), and defaults for the rest.</summary>
-    public static LayoutOptions FromSettings(AppSettings settings)
+    /// <summary>The options of the app without syllable breaks: the bold ratio and the font of the user's settings,
+    /// the box padding of Windows OCR (<see cref="WindowsOcrBoxPaddingPx"/>), and defaults for the rest.</summary>
+    public static LayoutOptions FromSettings(AppSettings settings) => FromSettings(settings, null);
+
+    /// <summary>The options of the app for a page that an OCR engine read: <see cref="FromSettings(AppSettings)"/>,
+    /// and the syllable language of <paramref name="ocrLanguageTag"/> when <see cref="AppSettings.BoldSyllables"/>
+    /// is on (R31).</summary>
+    /// <param name="settings">The user's settings.</param>
+    /// <param name="ocrLanguageTag">The tag of the language that the OCR engine really used (for example "en-US"),
+    /// not the setting "auto". Null when it is not known.</param>
+    /// <returns>With the switch off, or with a language other than English or Dutch, the same options as
+    /// <see cref="FromSettings(AppSettings)"/>.</returns>
+    public static LayoutOptions FromSettings(AppSettings settings, string? ocrLanguageTag)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return new LayoutOptions
@@ -83,6 +93,7 @@ public sealed record LayoutOptions
             BoldRatio = settings.BoldRatio,
             FontFamily = settings.FontFamily,
             BoxPaddingPx = WindowsOcrBoxPaddingPx,
+            SyllableLanguage = settings.BoldSyllables ? SyllableLanguages.FromOcrTag(ocrLanguageTag) : SyllableLanguage.None,
         };
     }
 

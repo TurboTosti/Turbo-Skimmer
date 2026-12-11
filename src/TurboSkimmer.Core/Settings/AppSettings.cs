@@ -63,6 +63,11 @@ public sealed partial record AppSettings
     /// <summary>The bold part of words with 5 or more letters, 0.1 to 0.9 (R10, R11).</summary>
     public double BoldRatio { get; init; } = BoldSplitter.DefaultRatio;
 
+    /// <summary>The switch "Bold whole syllables" (R31). When it is on, the bold part of a word ends at the syllable
+    /// break closest to <see cref="BoldRatio"/>, with the rules of the OCR language that read the page (English or
+    /// Dutch). Other languages keep the R10 rule. Old settings files without it load with false.</summary>
+    public bool BoldSyllables { get; init; }
+
     /// <summary>The font family for the redrawn words (R15). Not empty.</summary>
     public string FontFamily { get; init; } = DefaultFontFamily;
 

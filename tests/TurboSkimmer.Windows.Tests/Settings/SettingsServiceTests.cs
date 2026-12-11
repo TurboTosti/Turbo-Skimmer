@@ -155,5 +155,43 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.Contains(_log.Entries, entry => entry.Error is IOException or UnauthorizedAccessException);
     }
 
+    /// <summary>T28: a settings.json of 0.2.3 or before has no boldSyllables. It loads with the switch off, and the
+    /// first save adds it.</summary>
+    [Fact]
+    public void Load_OldFileWithoutBoldSyllables_LoadsOffAndSaveAddsIt()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+        File.WriteAllText(SettingsPath, """{ "version": 1, "enabled": true, "boldRatio": 0.4, "ocrLanguage": "en-US" }""");
+        var service = Service();
+
+        SettingsLoadResult result = service.Load();
+
+        Assert.Equal(SettingsLoadStatus.Loaded, result.Status);
+        Assert.Empty(result.Warnings);
+        Assert.False(service.Current.BoldSyllables);
+        Assert.Equal(0.4, service.Current.BoldRatio);
+        Assert.True(service.Save(service.Current));
+        Assert.Contains("\"boldSyllables\": false", File.ReadAllText(SettingsPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Save_BoldSyllablesOn_WritesItAndTheNextStartLoadsIt()
+    {
+        var service = Service();
+        service.Load();
+        var changes = new List<SettingsChangedEventArgs>();
+        service.Changed += (_, e) => changes.Add(e);
+
+        Assert.True(service.Save(service.Current with { BoldSyllables = true }));
+
+        SettingsChangedEventArgs change = Assert.Single(changes);
+        Assert.False(change.Previous.BoldSyllables);
+        Assert.True(change.Current.BoldSyllables);
+        Assert.Contains("\"boldSyllables\": true", File.ReadAllText(SettingsPath), StringComparison.Ordinal);
+        var next = Service();
+        next.Load();
+        Assert.True(next.Current.BoldSyllables);
+    }
+
     private SettingsService Service() => new(new SettingsStore(SettingsPath), _log, _ => { });
 }

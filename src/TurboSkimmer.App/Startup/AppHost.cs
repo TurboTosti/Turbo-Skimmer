@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
+using TurboSkimmer.Bolding;
 using TurboSkimmer.Capture;
 using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Hotkeys;
@@ -227,7 +228,8 @@ internal sealed class AppHost : IDisposable
             _controller.Reset();
         }
 
-        if (previous.OcrLanguage != current.OcrLanguage || previous.FontFamily != current.FontFamily)
+        if (previous.OcrLanguage != current.OcrLanguage || previous.FontFamily != current.FontFamily ||
+            (current.BoldSyllables && !previous.BoldSyllables))
         {
             StartWarmUp(current);
         }
@@ -265,14 +267,21 @@ internal sealed class AppHost : IDisposable
             {
                 _controller.Reset();
                 IReadOnlyList<OcrLanguageOption> languages;
-                try { languages = new OcrService().GetLanguages(); }
+                OcrLanguageOption? autoLanguage = null;
+                try
+                {
+                    var ocr = new OcrService();
+                    languages = ocr.GetLanguages();
+                    autoLanguage = ocr.GetAutoLanguage();
+                }
                 catch (Exception error)
                 {
                     _log.Write("Could not list Windows text recognition languages.", error);
                     languages = [];
                 }
 
-                _settingsWindow = new SettingsWindow(_settings, _settingsEditor, _hotkeys, _log, languages, _createPrivacy?.Invoke());
+                _settingsWindow = new SettingsWindow(_settings, _settingsEditor, _hotkeys, _log, languages, _createPrivacy?.Invoke(),
+                    autoLanguage);
                 _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             }
 
@@ -348,12 +357,22 @@ internal sealed class AppHost : IDisposable
     }
 
     /// <summary>Warms up the OCR engine on the thread pool and the text measurer on the render thread, at the
-    /// same time.</summary>
+    /// same time. With "Bold whole syllables" on, also the syllable patterns (R31).</summary>
     private static async Task WarmUpAsync(OcrService ocr, OverlayRenderThread renderThread, AppSettings settings)
     {
         Task engine = Task.Run(() => ocr.WarmUpAsync(settings.OcrLanguage));
         Task measurer = renderThread.WarmUpAsync(settings.FontFamily);
-        await Task.WhenAll(engine, measurer);
+        Task syllables = settings.BoldSyllables ? Task.Run(WarmUpSyllables) : Task.CompletedTask;
+        await Task.WhenAll(engine, measurer, syllables);
+    }
+
+    /// <summary>Loads the English and the Dutch syllable patterns. The Dutch patterns take about 20 ms to load
+    /// (T27 measurement), so the first overlay with "Bold whole syllables" does not pay for them. The OCR language
+    /// can change at any time, so both load.</summary>
+    private static void WarmUpSyllables()
+    {
+        Hyphenator.For(SyllableLanguage.English);
+        Hyphenator.For(SyllableLanguage.Dutch);
     }
 
     /// <summary>Shows the message box after the current work, so a hotkey conflict at start does not stop the

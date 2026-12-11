@@ -88,12 +88,30 @@ internal sealed class OcrService
     public IReadOnlyList<OcrLanguageOption> GetLanguages() =>
         [.. WinOcr.OcrEngine.AvailableRecognizerLanguages.Select(language => new OcrLanguageOption(language.LanguageTag, language.DisplayName))];
 
+    /// <summary>The language that the engine for <see cref="AutoLanguage"/> reads: the first of the user's Windows
+    /// languages with OCR, else the first installed OCR language. Null when Windows has no OCR language.</summary>
+    /// <remarks>The settings window shows this language for "auto" (R31). The engine is cached, so a later
+    /// <see cref="RecognizeAsync"/> with "auto" does not make it again.</remarks>
+    public OcrLanguageOption? GetAutoLanguage()
+    {
+        try
+        {
+            return GetEngine(AutoLanguage).Language;
+        }
+        catch (OcrUnavailableException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Reads the words in <paramref name="pixels"/>.</summary>
     /// <param name="pixels">An opaque BGRA image (alpha 255), for example a screen capture.</param>
     /// <param name="language">A tag from <see cref="GetLanguages"/>, or <see cref="AutoLanguage"/> (also for
     /// null or empty).</param>
     /// <param name="cancellationToken">Stops waiting. A running engine call still ends by itself.</param>
-    /// <returns>The words in image pixels, line by line. Words without text or with an empty box are left out.</returns>
+    /// <returns>The words in image pixels, line by line. Words without text or with an empty box are left out.
+    /// <see cref="OcrPage.LanguageTag"/> is the tag of the language that the engine used: for "auto", the language
+    /// that Windows chose (R31).</returns>
     /// <exception cref="OcrUnavailableException">No OCR language is installed, or the chosen one is missing.</exception>
     public async Task<OcrPage> RecognizeAsync(PixelBuffer pixels, string? language, CancellationToken cancellationToken = default)
     {
@@ -109,7 +127,7 @@ internal sealed class OcrService
             results.Add((tile, ToPage(result, tile.Rect.Width, tile.Rect.Height)));
         }
 
-        return OcrTiling.Merge(pixels.Width, pixels.Height, results);
+        return OcrTiling.Merge(pixels.Width, pixels.Height, results) with { LanguageTag = engine.Language.Tag };
     }
 
     /// <summary>Makes the engine for <paramref name="language"/> and reads a small blank image, so the first
@@ -218,6 +236,10 @@ internal sealed class OcrService
     private sealed class EngineSlot(WinOcr.OcrEngine engine)
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
+
+        /// <summary>The language that the engine reads. For "auto", the language that Windows chose.</summary>
+        public OcrLanguageOption Language { get; } =
+            new(engine.RecognizerLanguage.LanguageTag, engine.RecognizerLanguage.DisplayName);
 
         /// <summary>Reads <paramref name="bitmap"/> and disposes it. The gate and the bitmap are released when
         /// the engine call ends, also when the caller stops waiting earlier.</summary>

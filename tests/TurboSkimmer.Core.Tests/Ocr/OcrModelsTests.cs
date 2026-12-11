@@ -78,6 +78,32 @@ public sealed class OcrModelsTests
     }
 
     [Fact]
+    public void LanguageTag_NewPage_IsNullAndCopiesKeepIt()
+    {
+        var page = new OcrPage(200, 100, [Line(("one", 10, 20, 30, 10))]);
+        Assert.Null(page.LanguageTag);
+
+        OcrPage tagged = page with { LanguageTag = "nl-NL" };
+
+        Assert.Equal("nl-NL", tagged.Offset(5, 5).LanguageTag);
+        Assert.Equal("nl-NL", (tagged with { Lines = [] }).LanguageTag);
+        Assert.Null(page.LanguageTag);
+    }
+
+    [Fact]
+    public void Equality_LanguageTag_CountsWithoutCase()
+    {
+        var page = new OcrPage(10, 10, [Line(("x", 1, 1, 2, 2))]) { LanguageTag = "en-US" };
+        OcrPage otherCase = page with { LanguageTag = "EN-us" };
+
+        Assert.Equal(page, otherCase);
+        Assert.Equal(page.GetHashCode(), otherCase.GetHashCode());
+        Assert.NotEqual(page, page with { LanguageTag = "nl-NL" });
+        Assert.NotEqual(page, page with { LanguageTag = null });
+        Assert.Equal(page with { LanguageTag = null }, new OcrPage(10, 10, [Line(("x", 1, 1, 2, 2))]));
+    }
+
+    [Fact]
     public void ToString_AllModels_NeverShowTheRecognisedText()
     {
         const string secret = "Password123";

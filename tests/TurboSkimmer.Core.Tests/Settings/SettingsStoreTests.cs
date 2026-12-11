@@ -20,6 +20,7 @@ public sealed class SettingsStoreTests : IDisposable
         Hotkey = "Ctrl+Shift+F12",
         LiveHotkey = "Alt+Win+F9",
         BoldRatio = 0.65,
+        BoldSyllables = true,
         FontFamily = "Consolas",
         OcrLanguage = "de-DE",
         Scope = CaptureScope.ActiveWindow,
@@ -303,6 +304,34 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.False(result.Settings.LiveMode);
         Assert.Equal(750, result.Settings.LiveIntervalMs);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void Load_OldSettingsWithoutBoldSyllables_LoadsWithTheSwitchOff()
+    {
+        // A settings.json of version 0.2.3 and before (T28 added boldSyllables).
+        WriteJson("""{ "version": 1, "boldRatio": 0.4, "ocrLanguage": "nl-NL", "liveMode": true }""");
+
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+
+        Assert.False(result.Settings.BoldSyllables);
+        Assert.Equal(0.4, result.Settings.BoldRatio);
+        Assert.Equal("nl-NL", result.Settings.OcrLanguage);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SaveThenLoad_BoldSyllables_RoundTripsAsBoldSyllables(bool on)
+    {
+        new SettingsStore(SettingsPath).Save(new AppSettings { BoldSyllables = on });
+
+        SettingsLoadResult result = new SettingsStore(SettingsPath).Load();
+
+        Assert.Equal(on, result.Settings.BoldSyllables);
+        Assert.Contains($"\"boldSyllables\": {(on ? "true" : "false")}", File.ReadAllText(SettingsPath), StringComparison.Ordinal);
         Assert.Empty(result.Warnings);
     }
 

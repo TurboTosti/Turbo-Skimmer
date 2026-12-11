@@ -35,6 +35,8 @@ internal interface ITextRecognizer
     /// <param name="pixels">The captured image.</param>
     /// <param name="language">"auto" or a language tag from the settings.</param>
     /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The words. <see cref="OcrPage.LanguageTag"/> is the language that the engine used, also for
+    /// "auto" (R31).</returns>
     /// <exception cref="OcrUnavailableException">Windows has no OCR language for the setting.</exception>
     Task<OcrPage> RecognizeAsync(PixelBuffer pixels, string language, CancellationToken cancellationToken);
 }
@@ -49,7 +51,9 @@ internal sealed record RenderedOverlay(BitmapSource Bitmap, int WordCount, doubl
 /// <summary>Builds the scene and renders it (D5, R5–R7), off the UI thread.</summary>
 internal interface IOverlayRenderer
 {
-    /// <summary>Lays out the words of <paramref name="page"/> on <paramref name="pixels"/> and renders them.</summary>
+    /// <summary>Lays out the words of <paramref name="page"/> on <paramref name="pixels"/> and renders them. With
+    /// <see cref="AppSettings.BoldSyllables"/> on, the bold parts end at syllable breaks of the page's
+    /// <see cref="OcrPage.LanguageTag"/> (R31).</summary>
     Task<RenderedOverlay> RenderAsync(OcrPage page, PixelBuffer pixels, AppSettings settings, CancellationToken cancellationToken);
 }
 

@@ -15,6 +15,7 @@ public sealed class AppSettingsTests
         Assert.Equal("Ctrl+Alt+B", settings.Hotkey);
         Assert.Equal("Ctrl+Alt+Shift+B", settings.LiveHotkey);
         Assert.Equal(0.5, settings.BoldRatio);
+        Assert.False(settings.BoldSyllables);
         Assert.Equal("Segoe UI", settings.FontFamily);
         Assert.Equal("auto", settings.OcrLanguage);
         Assert.Equal(CaptureScope.MonitorUnderMouse, settings.Scope);

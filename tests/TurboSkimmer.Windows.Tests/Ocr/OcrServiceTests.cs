@@ -158,6 +158,57 @@ public sealed class OcrServiceTests(ITestOutputHelper output)
         Assert.True(result.WordCount > 5);
     }
 
+    /// <summary>T28 (R31): for "auto", the page has the tag of the language that Windows chose, not "auto". The
+    /// settings window gets the same language from <see cref="OcrService.GetAutoLanguage"/> of the same service.</summary>
+    [Fact]
+    public async Task RecognizeAsync_AutoLanguage_PageHasTheTagOfTheLanguageThatWindowsChose()
+    {
+        var service = new OcrService();
+        SyntheticPageResult page = Render(new SyntheticPageOptions(500, 120) { Seed = 2 });
+
+        OcrPage result = await service.RecognizeAsync(page.Pixels, OcrService.AutoLanguage);
+
+        OcrLanguageOption? auto = service.GetAutoLanguage();
+        output.WriteLine($"auto reads {auto?.Tag} ({auto?.DisplayName}); the page has {result.LanguageTag}.");
+        Assert.NotNull(auto);
+        Assert.Equal(auto.Tag, result.LanguageTag);
+        Assert.NotEqual(OcrService.AutoLanguage, result.LanguageTag, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(service.GetLanguages(), language => language.Tag == auto.Tag && language.DisplayName == auto.DisplayName);
+        Assert.True(result.WordCount > 5);
+    }
+
+    /// <summary>T28 (R31): a fixed OCR language gives the page its own tag, for every installed language.</summary>
+    [Fact]
+    public async Task RecognizeAsync_EachInstalledLanguage_PageHasThatTag()
+    {
+        var service = new OcrService();
+        SyntheticPageResult page = Render(new SyntheticPageOptions(500, 120) { Seed = 2 });
+
+        foreach (OcrLanguageOption language in service.GetLanguages())
+        {
+            OcrPage result = await service.RecognizeAsync(page.Pixels, language.Tag);
+
+            output.WriteLine($"{language.Tag} ({language.DisplayName}): {result.WordCount} words.");
+            Assert.Equal(language.Tag, result.LanguageTag);
+        }
+    }
+
+    /// <summary>T28: the merge of the tiles keeps the language tag, also for a page without words.</summary>
+    [Fact]
+    public async Task RecognizeAsync_BlankPageInTiles_KeepsTheLanguageTag()
+    {
+        var service = new OcrService(maxTileDimension: 100, tileOverlap: 20);
+        var blank = new PixelBuffer(250, 120);
+        blank.Data.AsSpan().Fill(255);
+        Assert.True(OcrTiling.Plan(250, 120, 100, 20).Count > 1);
+
+        OcrPage result = await service.RecognizeAsync(blank, OcrService.AutoLanguage);
+
+        Assert.Equal(0, result.WordCount);
+        Assert.Equal(service.GetAutoLanguage()?.Tag, result.LanguageTag);
+        Assert.NotNull(result.LanguageTag);
+    }
+
     [Fact]
     public async Task RecognizeAsync_MissingLanguage_ThrowsOcrUnavailableWithPlainEnglishFix()
     {

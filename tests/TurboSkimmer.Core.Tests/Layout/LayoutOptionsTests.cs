@@ -47,6 +47,52 @@ public sealed class LayoutOptionsTests
     public void FromSettings_Null_Throws()
     {
         Assert.Throws<ArgumentNullException>("settings", () => LayoutOptions.FromSettings(null!));
+        Assert.Throws<ArgumentNullException>("settings", () => LayoutOptions.FromSettings(null!, "en-US"));
+    }
+
+    /// <summary>R31: with "Bold whole syllables" on, the tag of the language that OCR used gives the syllable
+    /// language. "auto" is a setting, not a language: it gives none.</summary>
+    [Theory]
+    [InlineData("en-US", SyllableLanguage.English)]
+    [InlineData("en-GB", SyllableLanguage.English)]
+    [InlineData("EN", SyllableLanguage.English)]
+    [InlineData("nl-NL", SyllableLanguage.Dutch)]
+    [InlineData("nl-BE", SyllableLanguage.Dutch)]
+    [InlineData("de-DE", SyllableLanguage.None)]
+    [InlineData("ja", SyllableLanguage.None)]
+    [InlineData("auto", SyllableLanguage.None)]
+    [InlineData("", SyllableLanguage.None)]
+    [InlineData(null, SyllableLanguage.None)]
+    public void FromSettings_BoldSyllablesOn_UsesTheLanguageOfTheOcrTag(string? tag, SyllableLanguage expected)
+    {
+        var settings = new AppSettings { BoldRatio = 0.4, FontFamily = "Consolas", BoldSyllables = true };
+
+        LayoutOptions options = LayoutOptions.FromSettings(settings, tag);
+
+        Assert.Equal(LayoutOptions.FromSettings(settings) with { SyllableLanguage = expected }, options);
+        options.Validate();
+    }
+
+    /// <summary>R31: with the switch off, every OCR language gives the options of before T28.</summary>
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("nl-NL")]
+    [InlineData("de-DE")]
+    [InlineData(null)]
+    public void FromSettings_BoldSyllablesOff_GivesTheOptionsWithoutSyllables(string? tag)
+    {
+        var settings = new AppSettings { BoldRatio = 0.4, FontFamily = "Consolas" };
+
+        LayoutOptions options = LayoutOptions.FromSettings(settings, tag);
+
+        Assert.Equal(LayoutOptions.FromSettings(settings), options);
+        Assert.Equal(SyllableLanguage.None, options.SyllableLanguage);
+    }
+
+    [Fact]
+    public void FromSettings_WithoutTag_HasNoSyllablesAlsoWhenTheSwitchIsOn()
+    {
+        Assert.Equal(SyllableLanguage.None, LayoutOptions.FromSettings(new AppSettings { BoldSyllables = true }).SyllableLanguage);
     }
 
     public static TheoryData<LayoutOptions> ValidOptions => new()

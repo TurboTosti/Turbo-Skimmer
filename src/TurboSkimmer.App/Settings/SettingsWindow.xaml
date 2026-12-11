@@ -46,6 +46,10 @@
                     <TextBlock x:Name="Preview" FontSize="18" TextOptions.TextFormattingMode="Ideal"
                                AutomationProperties.Name="Bold ratio preview"/>
                 </Border>
+                <CheckBox x:Name="BoldSyllables" Content="Bold whole s_yllables" Margin="0,10,0,0"
+                          Checked="OnSyllablesChanged" Unchecked="OnSyllablesChanged"/>
+                <TextBlock x:Name="BoldSyllablesHint" Text="The bold part of each word ends at a syllable break, as close as possible to the bold ratio. Works for English and Dutch text. Turbo Skimmer uses the rules of the OCR language: for Dutch text, add Dutch in Windows Settings &gt; Time &amp; language &gt; Language &amp; region, and choose Dutch as the OCR language. With other OCR languages, the normal bold ratio is used."/>
+                <TextBlock x:Name="SyllableNote" Visibility="Collapsed" Margin="0,4,0,0"/>
                 <CheckBox x:Name="FadeRestEnabled" Content="Fade the rest of each word"
                           Checked="OnFadeChanged" Unchecked="OnFadeChanged" Margin="0,10,0,0"/>
                 <TextBlock Text="Make the part after each bold start blend into the page background."/>
@@ -61,7 +65,8 @@
                 <ComboBox x:Name="FontChoice" SelectionChanged="OnFontChanged" IsTextSearchEnabled="True"/>
                 <TextBlock Text="Use this font for the preview and the words on screen."/>
                 <Label Content="_OCR language" Target="{Binding ElementName=LanguageChoice}"/>
-                <ComboBox x:Name="LanguageChoice" DisplayMemberPath="DisplayName" SelectedValuePath="Tag"/>
+                <ComboBox x:Name="LanguageChoice" DisplayMemberPath="DisplayName" SelectedValuePath="Tag"
+                          SelectionChanged="OnLanguageChanged"/>
                 <TextBlock Text="Choose the language of the text you want to read."/>
                 <TextBlock x:Name="LanguageNote"/>
                 <Label Content="What to read" Target="{Binding ElementName=MonitorScope}"/>

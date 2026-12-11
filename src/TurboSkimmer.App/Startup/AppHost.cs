@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
+using TurboSkimmer.Bolding;
 using TurboSkimmer.Capture;
 using TurboSkimmer.Diagnostics;
 using TurboSkimmer.Hotkeys;
@@ -45,6 +46,7 @@ internal sealed class AppHost : IDisposable
     private readonly Action<string> _showMessageBox;
     private readonly Action _shutdown;
     private readonly Func<AppSettings, Task> _warmUp;
+    private readonly IOcrLanguages _ocrLanguages;
     private readonly IDisposable[] _owned;
     private bool _started;
     private bool _disposed;
@@ -70,9 +72,12 @@ internal sealed class AppHost : IDisposable
     /// <param name="showMessageBox">Shows a message that the user must see (a hotkey conflict).</param>
     /// <param name="shutdown">Ends the app (Exit).</param>
     /// <param name="warmUp">Warms up OCR and the text measurer for the settings. Errors are logged.</param>
+    /// <param name="ocrLanguages">The OCR languages for the settings window. Give the OCR service of the overlay, so
+    /// "auto" in the window is the language that the overlay reads (R31).</param>
     /// <param name="owned">More parts to dispose after the controller, in this order.</param>
     internal AppHost(SettingsService settings, HotkeyService hotkeys, OverlayController controller, TrayIcon tray, IErrorLog log,
-        Action<string> showMessageBox, Action shutdown, Func<AppSettings, Task> warmUp, params IDisposable[] owned)
+        Action<string> showMessageBox, Action shutdown, Func<AppSettings, Task> warmUp, IOcrLanguages ocrLanguages,
+        params IDisposable[] owned)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _hotkeys = hotkeys ?? throw new ArgumentNullException(nameof(hotkeys));
@@ -82,6 +87,7 @@ internal sealed class AppHost : IDisposable
         _showMessageBox = showMessageBox ?? throw new ArgumentNullException(nameof(showMessageBox));
         _shutdown = shutdown ?? throw new ArgumentNullException(nameof(shutdown));
         _warmUp = warmUp ?? throw new ArgumentNullException(nameof(warmUp));
+        _ocrLanguages = ocrLanguages ?? throw new ArgumentNullException(nameof(ocrLanguages));
         _owned = owned ?? [];
         _settingsEditor = new SettingsEditor(settings, hotkeys.Apply, hotkeys.UnregisterAll, SetAutoStart, log);
     }
@@ -103,7 +109,7 @@ internal sealed class AppHost : IDisposable
             new OcrRecognizer(ocr), renderThread, window, watcher, tray, log);
         return new AppHost(settings, hotkeys, controller, tray, log,
             text => ShowMessageBoxLater(app.Dispatcher, text), app.Shutdown,
-            current => WarmUpAsync(ocr, renderThread, current), watcher, window, renderThread)
+            current => WarmUpAsync(ocr, renderThread, current), ocr, watcher, window, renderThread)
         {
             _autoStart = new AutoStart(),
             _createPrivacy = () => new PrivacySession(new PrivacyRegistry(),
@@ -227,7 +233,8 @@ internal sealed class AppHost : IDisposable
             _controller.Reset();
         }
 
-        if (previous.OcrLanguage != current.OcrLanguage || previous.FontFamily != current.FontFamily)
+        if (previous.OcrLanguage != current.OcrLanguage || previous.FontFamily != current.FontFamily ||
+            (current.BoldSyllables && !previous.BoldSyllables))
         {
             StartWarmUp(current);
         }
@@ -265,14 +272,21 @@ internal sealed class AppHost : IDisposable
             {
                 _controller.Reset();
                 IReadOnlyList<OcrLanguageOption> languages;
-                try { languages = new OcrService().GetLanguages(); }
+                OcrLanguageOption? autoLanguage = null;
+                try
+                {
+                    // The OCR service of the overlay: its engine for "auto" reads the language that the window shows.
+                    languages = _ocrLanguages.GetLanguages();
+                    autoLanguage = _ocrLanguages.GetAutoLanguage();
+                }
                 catch (Exception error)
                 {
                     _log.Write("Could not list Windows text recognition languages.", error);
                     languages = [];
                 }
 
-                _settingsWindow = new SettingsWindow(_settings, _settingsEditor, _hotkeys, _log, languages, _createPrivacy?.Invoke());
+                _settingsWindow = new SettingsWindow(_settings, _settingsEditor, _hotkeys, _log, languages, _createPrivacy?.Invoke(),
+                    autoLanguage);
                 _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             }
 
@@ -348,12 +362,22 @@ internal sealed class AppHost : IDisposable
     }
 
     /// <summary>Warms up the OCR engine on the thread pool and the text measurer on the render thread, at the
-    /// same time.</summary>
+    /// same time. With "Bold whole syllables" on, also the syllable patterns (R31).</summary>
     private static async Task WarmUpAsync(OcrService ocr, OverlayRenderThread renderThread, AppSettings settings)
     {
         Task engine = Task.Run(() => ocr.WarmUpAsync(settings.OcrLanguage));
         Task measurer = renderThread.WarmUpAsync(settings.FontFamily);
-        await Task.WhenAll(engine, measurer);
+        Task syllables = settings.BoldSyllables ? Task.Run(WarmUpSyllables) : Task.CompletedTask;
+        await Task.WhenAll(engine, measurer, syllables);
+    }
+
+    /// <summary>Loads the English and the Dutch syllable patterns. The Dutch patterns take about 20 ms to load
+    /// (T27 measurement), so the first overlay with "Bold whole syllables" does not pay for them. The OCR language
+    /// can change at any time, so both load.</summary>
+    private static void WarmUpSyllables()
+    {
+        Hyphenator.For(SyllableLanguage.English);
+        Hyphenator.For(SyllableLanguage.Dutch);
     }
 
     /// <summary>Shows the message box after the current work, so a hotkey conflict at start does not stop the

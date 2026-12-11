@@ -56,9 +56,32 @@ internal sealed class FakeScreen : IScreenSource
     }
 }
 
-internal sealed class FakeOcr : ITextRecognizer
+/// <summary>The OCR of the overlay. Like <see cref="OcrService"/> in the app, it also gives the OCR languages for the
+/// settings window (<see cref="IOcrLanguages"/>).</summary>
+internal sealed class FakeOcr : ITextRecognizer, IOcrLanguages
 {
     public TaskCompletionSource<OcrPage>? Pending { get; set; }
+
+    /// <summary>The OCR languages that <see cref="GetLanguages"/> gives.</summary>
+    public List<OcrLanguageOption> InstalledLanguages { get; } = [];
+
+    /// <summary>The language that "auto" reads. Null: Windows has no OCR language.</summary>
+    public OcrLanguageOption? AutoLanguage { get; set; }
+
+    /// <summary>The number of <see cref="GetLanguages"/> and <see cref="GetAutoLanguage"/> calls.</summary>
+    public int LanguageQueries { get; private set; }
+
+    public IReadOnlyList<OcrLanguageOption> GetLanguages()
+    {
+        LanguageQueries++;
+        return [.. InstalledLanguages];
+    }
+
+    public OcrLanguageOption? GetAutoLanguage()
+    {
+        LanguageQueries++;
+        return AutoLanguage;
+    }
 
     public Exception? Error { get; set; }
 
@@ -121,10 +144,14 @@ internal sealed class FakeRenderer : IOverlayRenderer
     /// <summary>The pages of all calls, in order.</summary>
     public List<OcrPage> Pages { get; } = [];
 
+    /// <summary>The settings of all calls, in order.</summary>
+    public List<AppSettings> Settings { get; } = [];
+
     public Task<RenderedOverlay> RenderAsync(OcrPage page, PixelBuffer pixels, AppSettings settings, CancellationToken cancellationToken)
     {
         Calls++;
         Pages.Add(page);
+        Settings.Add(settings);
         Journal?.Add("render");
         if (Error is not null)
         {
@@ -149,6 +176,9 @@ internal sealed class FakeSurface : IOverlaySurface
     public bool IsExcludedFromCapture { get; set; } = true;
 
     public List<PixelRect> Shown { get; } = [];
+
+    /// <summary>The bitmaps of all shows, in order. In memory only.</summary>
+    public List<BitmapSource> Bitmaps { get; } = [];
 
     public List<string>? Journal { get; set; }
 
@@ -180,6 +210,7 @@ internal sealed class FakeSurface : IOverlaySurface
         }
 
         Shown.Add(screenRect);
+        Bitmaps.Add(bitmap);
         IsVisible = true;
         IsConcealed = false;
         OnShow?.Invoke();

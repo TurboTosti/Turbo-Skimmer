@@ -22,18 +22,25 @@ internal partial class SettingsWindow : Window
     private readonly HotkeyService _hotkeys;
     private readonly IErrorLog _log;
     private readonly PrivacySession? _privacy;
+    private readonly OcrLanguageOption? _autoLanguage;
     internal Action OpenDiagnostics { get; set; } = () =>
         Process.Start(new ProcessStartInfo("ms-settings:privacy-feedback") { UseShellExecute = true });
     private bool _ready;
 
+    /// <summary>Makes the window with a draft of the current settings. It does not show it.</summary>
+    /// <remarks><paramref name="autoLanguage"/> is the language that OCR reads with the setting "auto"
+    /// (<see cref="OcrService.GetAutoLanguage"/>), or null when it is not known. "Bold whole syllables" uses it for
+    /// "auto" (R31).</remarks>
     public SettingsWindow(SettingsService settings, SettingsEditor editor, HotkeyService hotkeys,
-        IErrorLog log, IReadOnlyList<OcrLanguageOption> languages, PrivacySession? privacy = null)
+        IErrorLog log, IReadOnlyList<OcrLanguageOption> languages, PrivacySession? privacy = null,
+        OcrLanguageOption? autoLanguage = null)
     {
         _settings = settings;
         _editor = editor;
         _hotkeys = hotkeys;
         _log = log;
         _privacy = privacy;
+        _autoLanguage = autoLanguage;
         InitializeComponent();
         Icon = Assets.AppIcons.LoadWindowIcon();
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -68,6 +75,7 @@ internal partial class SettingsWindow : Window
         MainHotkey.Text = settings.Hotkey;
         LiveHotkey.Text = settings.LiveHotkey;
         Ratio.Value = settings.BoldRatio;
+        BoldSyllables.IsChecked = settings.BoldSyllables;
         FontChoice.SelectedItem = FontChoice.Items.Cast<string>()
             .FirstOrDefault(font => font.Equals(settings.FontFamily, StringComparison.OrdinalIgnoreCase));
         LanguageChoice.SelectedItem = LanguageChoice.Items.Cast<OcrLanguageOption>()
@@ -89,6 +97,7 @@ internal partial class SettingsWindow : Window
         Hotkey = MainHotkey.Text,
         LiveHotkey = LiveHotkey.Text,
         BoldRatio = Ratio.Value,
+        BoldSyllables = BoldSyllables.IsChecked == true,
         FontFamily = FontChoice.SelectedItem as string ?? AppSettings.DefaultFontFamily,
         OcrLanguage = LanguageChoice.SelectedValue as string ?? AppSettings.AutoOcrLanguage,
         Scope = WindowScope.IsChecked == true ? CaptureScope.ActiveWindow : CaptureScope.MonitorUnderMouse,
@@ -141,10 +150,35 @@ internal partial class SettingsWindow : Window
     private void OnPreviewChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => UpdatePreview();
     private void OnFadeChanged(object sender, RoutedEventArgs e) => UpdatePreview();
     private void OnFontChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
+    private void OnSyllablesChanged(object sender, RoutedEventArgs e) => UpdatePreview();
+    private void OnLanguageChanged(object sender, SelectionChangedEventArgs e) => UpdatePreview();
+
+    /// <summary>The language that OCR reads with the OCR language chosen in the window: for "auto", the language that
+    /// Windows chooses. Null when it is not known.</summary>
+    private OcrLanguageOption? ChosenOcrLanguage()
+    {
+        if (LanguageChoice.SelectedItem is not OcrLanguageOption chosen) return null;
+        return chosen.Tag.Equals(AppSettings.AutoOcrLanguage, StringComparison.OrdinalIgnoreCase) ? _autoLanguage : chosen;
+    }
+
+    /// <summary>Shows "Not available for ..." below the syllable option when the chosen OCR language has no syllable
+    /// rules (R31). Returns the syllable rules of the chosen OCR language.</summary>
+    private SyllableLanguage UpdateSyllableNote()
+    {
+        OcrLanguageOption? language = ChosenOcrLanguage();
+        SyllableLanguage rules = SyllableLanguages.FromOcrTag(language?.Tag);
+        SyllableNote.Text = language is not null && rules == SyllableLanguage.None
+            ? $"Not available for {language.DisplayName}: the normal bold ratio is used."
+            : string.Empty;
+        SyllableNote.Visibility = SyllableNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        return rules;
+    }
 
     private void UpdatePreview()
     {
         if (!_ready) return;
+        SyllableLanguage rules = UpdateSyllableNote();
+        SyllableLanguage syllables = BoldSyllables.IsChecked == true ? rules : SyllableLanguage.None;
         FadeValue.Text = $"{FadeStrength.Value:P0}";
         RatioValue.Text = $"{Ratio.Value:P0}";
         Preview.FontFamily = new FontFamily(FontChoice.SelectedItem as string ?? AppSettings.DefaultFontFamily);
@@ -159,15 +193,22 @@ internal partial class SettingsWindow : Window
             restBrush = new SolidColorBrush(Color.FromRgb(faded.R, faded.G, faded.B));
             restBrush.Freeze();
         }
-        const string paragraph = "Reading becomes easier when the beginning of each word stands out. Try another font or bold ratio.";
+        // Dutch syllable rules need Dutch words: an English sentence would show breaks that never occur on a Dutch page.
+        string paragraph = rules == SyllableLanguage.Dutch ? DutchPreviewText : PreviewText;
         foreach (string word in paragraph.Split(' '))
         {
-            WordSplit split = BoldSplitter.Split(word, Ratio.Value);
+            WordSplit split = BoldSplitter.Split(word, Ratio.Value, syllables);
             Preview.Inlines.Add(new Run(split.Lead));
             Preview.Inlines.Add(new Run(split.Bold) { FontWeight = FontWeights.Bold });
             Preview.Inlines.Add(new Run(split.Rest + " ") { Foreground = restBrush });
         }
     }
+
+    /// <summary>The preview sentence.</summary>
+    internal const string PreviewText = "Reading becomes easier when the beginning of each word stands out. Try another font or bold ratio.";
+
+    /// <summary>The preview sentence when the chosen OCR language is Dutch.</summary>
+    internal const string DutchPreviewText = "Lezen gaat makkelijker als het begin van elk woord opvalt. Probeer een ander lettertype of een andere verhouding.";
 
     private void OnDimChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {

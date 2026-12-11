@@ -50,7 +50,9 @@ internal sealed class OverlayRenderThread : IOverlayRenderer, IDisposable
     }
 
     /// <inheritdoc />
-    /// <remarks>A cancelled token stops the work before the layout and before the render.</remarks>
+    /// <remarks>A cancelled token stops the work before the layout and before the render. The layout uses
+    /// <see cref="LayoutOptions.FromSettings(AppSettings, string?)"/> with <see cref="OcrPage.LanguageTag"/>, so
+    /// "Bold whole syllables" follows the language of the engine that read the page (R31).</remarks>
     public Task<RenderedOverlay> RenderAsync(OcrPage page, PixelBuffer pixels, AppSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -90,7 +92,7 @@ internal sealed class OverlayRenderThread : IOverlayRenderer, IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         var watch = Stopwatch.StartNew();
-        OverlayScene scene = OverlayLayout.Build(page, pixels, LayoutOptions.FromSettings(settings), _measurer);
+        OverlayScene scene = OverlayLayout.Build(page, pixels, LayoutOptions.FromSettings(settings, page.LanguageTag), _measurer);
         double layoutMs = watch.Elapsed.TotalMilliseconds;
         cancellationToken.ThrowIfCancellationRequested();
         watch.Restart();

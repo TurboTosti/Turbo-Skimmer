@@ -15,11 +15,12 @@ using Xunit.Abstractions;
 namespace TurboSkimmer.Windows.Tests.Overlay;
 
 /// <summary>
-/// T28 (R31) with the real pipeline of the app: <see cref="OverlayController"/>, Windows OCR (<see cref="OcrService"/>)
-/// and <see cref="OverlayRenderThread"/>, on a synthetic English page. Each shown overlay is compared pixel by pixel
-/// with a reference render of the same OCR page: with "Bold whole syllables" on, the reference uses the syllable rules of
-/// the language that the engine used; with the option off, the reference is the layout of before T28
-/// (<see cref="LayoutOptions.FromSettings(AppSettings)"/>).
+/// T28 (R31) with the real pipeline of the app: <see cref="OverlayController"/>, the live loop and
+/// <see cref="OverlayRenderThread"/>, with Windows OCR (<see cref="OcrService"/>) on a synthetic English page. Dutch
+/// needs a Dutch OCR language pack, so a fake OCR reads the same page as Dutch words. Each shown overlay is compared
+/// pixel by pixel with a reference render of the same OCR page: with "Bold whole syllables" on, the reference uses the
+/// syllable rules of the language that the engine used; with the option off, the reference is the layout of before
+/// T28 (<see cref="LayoutOptions.FromSettings(AppSettings)"/>).
 /// </summary>
 /// <remarks>Safety (AGENTS.md): no screen capture and no window. The fake screen gives the page pixels, and the fake
 /// surface keeps the bitmaps in memory. Nothing is written to a file.</remarks>
@@ -31,6 +32,10 @@ public sealed class SyllableOverlayTests(ITestOutputHelper output)
     /// <summary>A region far outside every monitor (the fake surface never shows it).</summary>
     private static readonly PixelRect Offscreen = new(-30000, -20000, 1000, 220);
 
+    /// <summary>Dutch words whose bold part at the ratio 0.5 is another one with the Dutch syllable rules.</summary>
+    private static readonly string[] DutchWords =
+        ["lettertype", "voorbeeld", "verhouding", "belangrijk", "venster", "makkelijker", "probeer", "lezen", "ander", "begin"];
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -39,7 +44,7 @@ public sealed class SyllableOverlayTests(ITestOutputHelper output)
         SyntheticPageResult page = RenderPage(seed: null);
         (string setting, string expectedTag) = Language(fixedLanguage);
 
-        List<Frame> frames = DispatcherThread.Run(async () =>
+        (List<Frame> frames, List<string> languages) = DispatcherThread.Run(async () =>
         {
             using Pipeline pipeline = await Pipeline.StartAsync(_ => page.Pixels, new AppSettings
             {
@@ -56,23 +61,29 @@ public sealed class SyllableOverlayTests(ITestOutputHelper output)
             await pipeline.Controller.LastRun;
             Assert.Equal(OverlayState.Showing, pipeline.Controller.State);
             pipeline.Controller.Toggle();
-            return pipeline.ShownFrames();
+            return (pipeline.ShownFrames(), pipeline.OcrLanguages);
         });
 
+        Assert.Equal([setting, setting], languages);
         Assert.Equal(2, frames.Count);
         AssertFrame(frames[0], expectedTag, syllablesOn: true);
         AssertFrame(frames[1], expectedTag, syllablesOn: false);
     }
 
-    [Fact]
-    public void LiveMode_OptionTurnedOffWhileLive_TheNextLiveRedrawFollowsIt()
+    /// <summary>Live mode with "auto" and with a fixed OCR language. The live recognizer gets the setting, and the
+    /// overlay uses the language of the engine. The switch goes off while live mode runs, and the next live redraw
+    /// (after a scroll) follows it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LiveMode_OptionTurnedOffWhileLive_TheNextLiveRedrawFollowsIt(bool fixedLanguage)
     {
         SyntheticPageResult first = RenderPage(seed: null);
         SyntheticPageResult second = RenderPage(seed: 5);
-        (string setting, string expectedTag) = Language(fixedLanguage: false);
+        (string setting, string expectedTag) = Language(fixedLanguage);
         PixelBuffer screen = first.Pixels;
 
-        List<Frame> frames = DispatcherThread.Run(async () =>
+        (List<Frame> frames, List<string> languages) = DispatcherThread.Run(async () =>
         {
             using Pipeline pipeline = await Pipeline.StartAsync(_ => screen, new AppSettings
             {
@@ -90,13 +101,48 @@ public sealed class SyllableOverlayTests(ITestOutputHelper output)
             pipeline.Controller.Toggle();
             await pipeline.Controller.Live.LoopTask;
             Assert.DoesNotContain(pipeline.Log.Entries, entry => entry.Error is not null);
-            return pipeline.ShownFrames();
+            return (pipeline.ShownFrames(), pipeline.OcrLanguages);
         });
 
+        Assert.NotEmpty(languages);
+        Assert.All(languages, language => Assert.Equal(setting, language));
         Assert.True(frames.Count >= 2, $"Only {frames.Count} live frames showed.");
         AssertFrame(frames[0], expectedTag, syllablesOn: true);
         AssertFrame(frames[^1], expectedTag, syllablesOn: false);
         Assert.Same(second.Pixels, frames[^1].Pixels);
+    }
+
+    /// <summary>Live mode with the fixed OCR language Dutch, without a Dutch language pack: a fake OCR reads the
+    /// synthetic page as Dutch words in the ink boxes of its words, with the tag of the language that it gets. The
+    /// overlay has the Dutch syllable breaks. Then the switch goes off on the unchanged screen: the next cycle renders
+    /// the same words again with the bold parts of before T28, without OCR.</summary>
+    [Fact]
+    public void LiveMode_FixedDutchOcrLanguage_UsesDutchSyllablesAndFollowsTheSwitchOnTheSameScreen()
+    {
+        SyntheticPageResult page = RenderPage(seed: null);
+
+        (List<Frame> frames, List<string> languages) = DispatcherThread.Run(async () =>
+        {
+            using Pipeline pipeline = await Pipeline.StartAsync(_ => page.Pixels, new AppSettings
+            {
+                OcrLanguage = "nl-NL", BoldRatio = Ratio, BoldSyllables = true, LiveMode = true,
+            }, new DutchOcr(page));
+            pipeline.Controller.StartLive();
+            await WaitUntilAsync(() => pipeline.ShownCount >= 1);
+
+            pipeline.Settings = pipeline.Settings with { BoldSyllables = false };
+            await WaitUntilAsync(() => pipeline.ShownCount >= 2);
+            pipeline.Controller.Toggle();
+            await pipeline.Controller.Live.LoopTask;
+            Assert.DoesNotContain(pipeline.Log.Entries, entry => entry.Error is not null);
+            return (pipeline.ShownFrames(), pipeline.OcrLanguages);
+        });
+
+        Assert.Equal(["nl-NL"], languages);
+        Assert.Equal(2, frames.Count);
+        AssertFrame(frames[0], "nl-NL", syllablesOn: true);
+        AssertFrame(frames[1], "nl-NL", syllablesOn: false);
+        Assert.Same(frames[0].Page, frames[1].Page);
     }
 
     /// <summary>The shown bitmap is the reference render of its OCR page. With the option on and an English or Dutch
@@ -194,19 +240,22 @@ public sealed class SyllableOverlayTests(ITestOutputHelper output)
     /// <summary>One shown overlay: the bitmap and what the renderer got for it.</summary>
     private sealed record Frame(BitmapSource Bitmap, OcrPage Page, PixelBuffer Pixels, AppSettings Settings, RenderedOverlay Timings);
 
-    /// <summary>The real controller, OCR and render thread, with a fake screen and a fake surface.</summary>
+    /// <summary>The real controller and render thread, with a fake screen and a fake surface. The OCR is Windows OCR,
+    /// or the recognizer of the test.</summary>
     private sealed class Pipeline : IDisposable
     {
         private readonly OverlayRenderThread _renderThread = new();
+        private readonly RecordingRecognizer _ocr;
         private readonly RecordingRenderer _renderer;
         private readonly FakeSurface _surface = new();
 
-        private Pipeline(Func<PixelRect, PixelBuffer> pixels, AppSettings settings, OcrService ocr)
+        private Pipeline(Func<PixelRect, PixelBuffer> pixels, AppSettings settings, ITextRecognizer ocr)
         {
             Settings = settings;
+            _ocr = new RecordingRecognizer(ocr);
             _renderer = new RecordingRenderer(_renderThread);
             Controller = new OverlayController(() => Settings, new FakeScreen { Monitor = Offscreen, Pixels = pixels },
-                new OcrRecognizer(ocr), _renderer, _surface, new FakeWatcher(), new FakeNotifier(), Log);
+                _ocr, _renderer, _surface, new FakeWatcher(), new FakeNotifier(), Log);
         }
 
         public AppSettings Settings { get; set; }
@@ -215,12 +264,25 @@ public sealed class SyllableOverlayTests(ITestOutputHelper output)
 
         public OverlayController Controller { get; }
 
-        /// <summary>Makes the pipeline and warms it up like the app does at start.</summary>
-        public static async Task<Pipeline> StartAsync(Func<PixelRect, PixelBuffer> pixels, AppSettings settings)
+        /// <summary>The OCR language of each OCR call, in order.</summary>
+        public List<string> OcrLanguages => [.. _ocr.Languages];
+
+        /// <summary>The number of bitmaps that the surface showed.</summary>
+        public int ShownCount => _surface.Bitmaps.Count;
+
+        /// <summary>Makes the pipeline and warms it up like the app does at start. Without
+        /// <paramref name="recognizer"/>, it reads with Windows OCR.</summary>
+        public static async Task<Pipeline> StartAsync(Func<PixelRect, PixelBuffer> pixels, AppSettings settings,
+            ITextRecognizer? recognizer = null)
         {
-            var ocr = new OcrService();
-            var pipeline = new Pipeline(pixels, settings, ocr);
-            await Task.Run(() => ocr.WarmUpAsync(settings.OcrLanguage));
+            if (recognizer is null)
+            {
+                var ocr = new OcrService();
+                await Task.Run(() => ocr.WarmUpAsync(settings.OcrLanguage));
+                recognizer = new OcrRecognizer(ocr);
+            }
+
+            var pipeline = new Pipeline(pixels, settings, recognizer);
             await pipeline._renderThread.WarmUpAsync(settings.FontFamily);
             return pipeline;
         }
@@ -234,6 +296,31 @@ public sealed class SyllableOverlayTests(ITestOutputHelper output)
         {
             Controller.Dispose();
             _renderThread.Dispose();
+        }
+    }
+
+    /// <summary>A recognizer, and a record of the language of each call.</summary>
+    private sealed class RecordingRecognizer(ITextRecognizer inner) : ITextRecognizer
+    {
+        public List<string> Languages { get; } = [];
+
+        public Task<OcrPage> RecognizeAsync(PixelBuffer pixels, string language, CancellationToken cancellationToken)
+        {
+            Languages.Add(language);
+            return inner.RecognizeAsync(pixels, language, cancellationToken);
+        }
+    }
+
+    /// <summary>Reads the synthetic page as Dutch: each word becomes a word of <see cref="DutchWords"/> in the same
+    /// ink box and line. The page gets the tag of the language that the call gets, like the engine of that language.</summary>
+    private sealed class DutchOcr(SyntheticPageResult page) : ITextRecognizer
+    {
+        public Task<OcrPage> RecognizeAsync(PixelBuffer pixels, string language, CancellationToken cancellationToken)
+        {
+            int index = 0;
+            OcrLineBox[] lines = [.. page.Words.GroupBy(word => word.Line).OrderBy(line => line.Key)
+                .Select(line => new OcrLineBox([.. line.Select(word => new OcrWordBox(DutchWords[index++ % DutchWords.Length], word.InkBox))]))];
+            return Task.FromResult(new OcrPage(pixels.Width, pixels.Height, lines) { LanguageTag = language });
         }
     }
 

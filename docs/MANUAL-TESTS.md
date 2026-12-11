@@ -292,7 +292,8 @@ Open Notepad, set the font size to 20 (Format > Font), and type this line:
   **Bold whole syllables**. In the preview, **beco**mes, **anot**her and **rat**io change to **be**comes,
   **an**other and **ra**tio. Click **Cancel**. Open Settings again: the box is clear. Select the box and click
   **Restore defaults**: the box is clear again. Click **Cancel**.
-- T28: English text, bold ratio 50%. In Settings, keep the English OCR language from the item above, set
+- T28: English text, bold ratio 50%. In Settings, set **OCR language** to an English language (or
+  **Automatic (Windows language)** on an English Windows). No "Not available" line shows below the hint. Set
   **Bold ratio** to 50%, clear **Bold whole syllables** and click **Save**. Click in Notepad and press Ctrl+Alt+B.
   The bold parts are **comp**uter **sett**ings **toge**ther **anot**her **diffe**rent **begin**ning
   **inform**ation. Press Esc. In Settings, select **Bold whole syllables** and click **Save**. Press Ctrl+Alt+B.
@@ -322,8 +323,9 @@ Open Notepad, set the font size to 20 (Format > Font), and type this line:
 - T28: Live mode. In Settings, choose an English OCR language, set **Bold ratio** to 50%, select
   **Bold whole syllables** and click **Save**. Click in Notepad and press Ctrl+Alt+Shift+B. In less than a
   second, the bold parts are **com**puter **set**tings **to**gether **an**other. Type a space and the word
-  `remember` at the end of the English line. In about a second, the new word gets the bold part **remem**ber. Press Ctrl+Alt+Shift+B to
-  turn live mode off. In Settings, clear **Bold whole syllables** and click **Save**. Press Ctrl+Alt+Shift+B.
+  `remember` at the end of the English line. In about a second, the new word gets the bold part **remem**ber.
+  Press Ctrl+Alt+Shift+B to turn live mode off. In Settings, clear **Bold whole syllables** and click **Save**.
+  Press Ctrl+Alt+Shift+B.
   The bold parts are **comp**uter **sett**ings **toge**ther **anot**her **reme**mber. Press Ctrl+Alt+Shift+B to
   turn live mode off.
 - T28: Afterwards, set **OCR language** and **Bold ratio** back to the values that you wrote down, and click

@@ -159,7 +159,7 @@ public sealed class OcrServiceTests(ITestOutputHelper output)
     }
 
     /// <summary>T28 (R31): for "auto", the page has the tag of the language that Windows chose, not "auto". The
-    /// settings window gets the same language from <see cref="OcrService.GetAutoLanguage"/>.</summary>
+    /// settings window gets the same language from <see cref="OcrService.GetAutoLanguage"/> of the same service.</summary>
     [Fact]
     public async Task RecognizeAsync_AutoLanguage_PageHasTheTagOfTheLanguageThatWindowsChose()
     {
@@ -168,7 +168,7 @@ public sealed class OcrServiceTests(ITestOutputHelper output)
 
         OcrPage result = await service.RecognizeAsync(page.Pixels, OcrService.AutoLanguage);
 
-        OcrLanguageOption? auto = new OcrService().GetAutoLanguage();
+        OcrLanguageOption? auto = service.GetAutoLanguage();
         output.WriteLine($"auto reads {auto?.Tag} ({auto?.DisplayName}); the page has {result.LanguageTag}.");
         Assert.NotNull(auto);
         Assert.Equal(auto.Tag, result.LanguageTag);
@@ -205,7 +205,7 @@ public sealed class OcrServiceTests(ITestOutputHelper output)
         OcrPage result = await service.RecognizeAsync(blank, OcrService.AutoLanguage);
 
         Assert.Equal(0, result.WordCount);
-        Assert.Equal(new OcrService().GetAutoLanguage()?.Tag, result.LanguageTag);
+        Assert.Equal(service.GetAutoLanguage()?.Tag, result.LanguageTag);
         Assert.NotNull(result.LanguageTag);
     }
 

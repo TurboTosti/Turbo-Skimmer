@@ -48,7 +48,7 @@ internal sealed record OcrLanguageOption(string Tag, string DisplayName);
 /// <para>Images larger than <see cref="MaxImageDimension"/> are split with <see cref="OcrTiling"/> and the tiles
 /// are read one after another.</para>
 /// </remarks>
-internal sealed class OcrService
+internal sealed class OcrService : IOcrLanguages
 {
     /// <summary>The language value that means "the user's Windows languages".</summary>
     public const string AutoLanguage = "auto";
@@ -90,8 +90,9 @@ internal sealed class OcrService
 
     /// <summary>The language that the engine for <see cref="AutoLanguage"/> reads: the first of the user's Windows
     /// languages with OCR, else the first installed OCR language. Null when Windows has no OCR language.</summary>
-    /// <remarks>The settings window shows this language for "auto" (R31). The engine is cached, so a later
-    /// <see cref="RecognizeAsync"/> with "auto" does not make it again.</remarks>
+    /// <remarks>The settings window shows this language for "auto" (R31). This service keeps the engine, so
+    /// <see cref="RecognizeAsync"/> with "auto" on this service reads the same language, also when the user changes
+    /// the Windows languages later. Another <see cref="OcrService"/> can choose another language.</remarks>
     public OcrLanguageOption? GetAutoLanguage()
     {
         try

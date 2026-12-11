@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using TurboSkimmer.Bolding;
+using TurboSkimmer.Geometry;
 using TurboSkimmer.Hotkeys;
 using TurboSkimmer.Interop;
 using TurboSkimmer.Ocr;
@@ -328,44 +329,56 @@ public sealed class AppHostTests(ITestOutputHelper output) : IDisposable
         });
     }
 
-    /// <summary>T28: with the OCR language "auto", the settings window gets the language that Windows OCR really
-    /// reads. The "Not available" line and the preview language follow it.</summary>
+    /// <summary>T28: the settings window resolves "auto" with the OCR of the overlay. The rig gives the host the fake OCR
+    /// of the controller, as AppHost.Create gives it the one OcrService of the overlay. When that OCR reads another
+    /// language for "auto", the next overlay and the window follow it together: the "Not available" line, the preview
+    /// sentence and the bold parts of the preview.</summary>
     [Fact]
-    public void SettingsItem_AutoOcrLanguage_TheWindowUsesTheLanguageThatWindowsChose()
+    public void SettingsItem_AutoOcrLanguage_FollowsTheLanguageThatTheOverlayReads()
     {
         WriteSettings(new AppSettings
         {
-            Enabled = false, Hotkey = Key("F15"), LiveHotkey = Key("F16"), OcrLanguage = AppSettings.AutoOcrLanguage,
+            Hotkey = Key("F15"), LiveHotkey = Key("F16"), OcrLanguage = AppSettings.AutoOcrLanguage, BoldRatio = 0.5,
             BoldSyllables = true,
         });
-        OcrLanguageOption? auto = new OcrService().GetAutoLanguage();
-        SyllableLanguage rules = SyllableLanguages.FromOcrTag(auto?.Tag);
+        var english = new OcrLanguageOption("en-US", "English (United States)");
+        var dutch = new OcrLanguageOption("nl-NL", "Dutch (Netherlands)");
+        var german = new OcrLanguageOption("de-DE", "German (Germany)");
         StaRunner.Run(() =>
         {
             using Rig rig = new(SettingsPath);
-            SettingsWindow? window = null;
-            rig.Host.PresentSettings = presented => window = presented;
+            FakeOcr ocr = rig.Controller.Ocr;
+            ocr.InstalledLanguages.AddRange([english, dutch, german]);
+            ocr.Page = pixels => new OcrPage(pixels.Width, pixels.Height,
+                [new OcrLineBox([new OcrWordBox("lettertype", new PixelRect(10, 10, 80, 12))])]) { LanguageTag = ocr.AutoLanguage?.Tag };
+            var windows = new List<SettingsWindow>();
+            rig.Host.PresentSettings = windows.Add;
             rig.Host.Start();
 
+            // The OCR of the overlay reads Dutch for "auto".
+            ocr.AutoLanguage = dutch;
+            PressMain(rig);
+            Assert.Equal("nl-NL", rig.Controller.Renderer.Pages[^1].LanguageTag);
+            int queries = ocr.LanguageQueries;
             rig.Tray.Item("Settings…").PerformClick();
+            Assert.True(ocr.LanguageQueries > queries, "The window did not ask the OCR of the overlay.");
+            AssertSyllablePreview(windows[^1], "", SyllableLanguage.Dutch);
+            windows[^1].Close();
 
-            Assert.NotNull(window);
-            try
-            {
-                string note = ((TextBlock)window.FindName("SyllableNote")).Text;
-                Run[] runs = [.. ((TextBlock)window.FindName("Preview")).Inlines.OfType<Run>()];
-                string expectedNote = auto is null || rules != SyllableLanguage.None
-                    ? ""
-                    : $"Not available for {auto.DisplayName}: the normal bold ratio is used.";
-                string sentence = rules == SyllableLanguage.Dutch ? SettingsWindow.DutchPreviewText : SettingsWindow.PreviewText;
-                output.WriteLine($"auto reads {auto?.Tag} ({auto?.DisplayName}); syllable rules: {rules}.");
-                Assert.Equal(expectedNote, note);
-                Assert.Equal(sentence + " ", string.Concat(runs.Select(run => run.Text)));
-                // Three runs per word: lead, bold part, rest. The bold parts use the rules of the auto language.
-                Assert.Equal(sentence.Split(' ').Select(word => BoldSplitter.Split(word, rig.Settings.Current.BoldRatio, rules).Bold),
-                    runs.Where((_, index) => index % 3 == 1).Select(run => run.Text));
-            }
-            finally { window.Close(); }
+            // The same OCR reads German for "auto" now: the next overlay and the window both follow it.
+            ocr.AutoLanguage = german;
+            PressMain(rig);
+            Assert.Equal("de-DE", rig.Controller.Renderer.Pages[^1].LanguageTag);
+            rig.Tray.Item("Settings…").PerformClick();
+            AssertSyllablePreview(windows[^1], "Not available for German (Germany): the normal bold ratio is used.", SyllableLanguage.None);
+            windows[^1].Close();
+
+            // And English again.
+            ocr.AutoLanguage = english;
+            rig.Tray.Item("Settings…").PerformClick();
+            AssertSyllablePreview(windows[^1], "", SyllableLanguage.English);
+            windows[^1].Close();
+            Assert.All(ocr.Languages, language => Assert.Equal(AppSettings.AutoOcrLanguage, language));
         });
     }
 
@@ -548,6 +561,22 @@ public sealed class AppHostTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(on, rig.Tray.TooltipText.StartsWith("Turbo Skimmer – live mode on", StringComparison.Ordinal));
     }
 
+    /// <summary>The window shows <paramref name="note"/> below the syllable hint, and its preview has the sentence and
+    /// the bold parts of <paramref name="rules"/> at the bold ratio 0.5 with the box checked. Three runs per word: lead,
+    /// bold part, rest.</summary>
+    private void AssertSyllablePreview(SettingsWindow window, string note, SyllableLanguage rules)
+    {
+        Assert.False(window.IsVisible);
+        Run[] runs = [.. ((TextBlock)window.FindName("Preview")).Inlines.OfType<Run>()];
+        string sentence = rules == SyllableLanguage.Dutch ? SettingsWindow.DutchPreviewText : SettingsWindow.PreviewText;
+        output.WriteLine($"Rules {rules}: note \"{note}\".");
+        Assert.True(((CheckBox)window.FindName("BoldSyllables")).IsChecked);
+        Assert.Equal(note, ((TextBlock)window.FindName("SyllableNote")).Text);
+        Assert.Equal(sentence + " ", string.Concat(runs.Select(run => run.Text)));
+        Assert.Equal(sentence.Split(' ').Select(word => BoldSplitter.Split(word, 0.5, rules).Bold),
+            runs.Where((_, index) => index % 3 == 1).Select(run => run.Text));
+    }
+
     private void WriteSettings(AppSettings settings) => new SettingsStore(SettingsPath).Save(settings);
 
     /// <summary>The host with its parts. Create it on the test's STA thread.</summary>
@@ -559,12 +588,13 @@ public sealed class AppHostTests(ITestOutputHelper output) : IDisposable
             Hotkeys = new HotkeyService();
             Tray = new TrayIcon(Settings, visible: false);
             Controller = new ControllerRig { SettingsSource = () => Settings.Current };
+            // As in AppHost.Create, the settings window gets the OCR of the overlay.
             Host = new AppHost(Settings, Hotkeys, Controller.Controller, Tray, Log, MessageBoxes.Add, () => Shutdowns++,
                 settings =>
                 {
                     WarmedUp.Add(settings);
                     return Task.CompletedTask;
-                });
+                }, Controller.Ocr);
         }
 
         public FakeLog Log { get; } = new();

@@ -46,6 +46,7 @@ internal sealed class AppHost : IDisposable
     private readonly Action<string> _showMessageBox;
     private readonly Action _shutdown;
     private readonly Func<AppSettings, Task> _warmUp;
+    private readonly IOcrLanguages _ocrLanguages;
     private readonly IDisposable[] _owned;
     private bool _started;
     private bool _disposed;
@@ -71,9 +72,12 @@ internal sealed class AppHost : IDisposable
     /// <param name="showMessageBox">Shows a message that the user must see (a hotkey conflict).</param>
     /// <param name="shutdown">Ends the app (Exit).</param>
     /// <param name="warmUp">Warms up OCR and the text measurer for the settings. Errors are logged.</param>
+    /// <param name="ocrLanguages">The OCR languages for the settings window. Give the OCR service of the overlay, so
+    /// "auto" in the window is the language that the overlay reads (R31).</param>
     /// <param name="owned">More parts to dispose after the controller, in this order.</param>
     internal AppHost(SettingsService settings, HotkeyService hotkeys, OverlayController controller, TrayIcon tray, IErrorLog log,
-        Action<string> showMessageBox, Action shutdown, Func<AppSettings, Task> warmUp, params IDisposable[] owned)
+        Action<string> showMessageBox, Action shutdown, Func<AppSettings, Task> warmUp, IOcrLanguages ocrLanguages,
+        params IDisposable[] owned)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _hotkeys = hotkeys ?? throw new ArgumentNullException(nameof(hotkeys));
@@ -83,6 +87,7 @@ internal sealed class AppHost : IDisposable
         _showMessageBox = showMessageBox ?? throw new ArgumentNullException(nameof(showMessageBox));
         _shutdown = shutdown ?? throw new ArgumentNullException(nameof(shutdown));
         _warmUp = warmUp ?? throw new ArgumentNullException(nameof(warmUp));
+        _ocrLanguages = ocrLanguages ?? throw new ArgumentNullException(nameof(ocrLanguages));
         _owned = owned ?? [];
         _settingsEditor = new SettingsEditor(settings, hotkeys.Apply, hotkeys.UnregisterAll, SetAutoStart, log);
     }
@@ -104,7 +109,7 @@ internal sealed class AppHost : IDisposable
             new OcrRecognizer(ocr), renderThread, window, watcher, tray, log);
         return new AppHost(settings, hotkeys, controller, tray, log,
             text => ShowMessageBoxLater(app.Dispatcher, text), app.Shutdown,
-            current => WarmUpAsync(ocr, renderThread, current), watcher, window, renderThread)
+            current => WarmUpAsync(ocr, renderThread, current), ocr, watcher, window, renderThread)
         {
             _autoStart = new AutoStart(),
             _createPrivacy = () => new PrivacySession(new PrivacyRegistry(),
@@ -270,9 +275,9 @@ internal sealed class AppHost : IDisposable
                 OcrLanguageOption? autoLanguage = null;
                 try
                 {
-                    var ocr = new OcrService();
-                    languages = ocr.GetLanguages();
-                    autoLanguage = ocr.GetAutoLanguage();
+                    // The OCR service of the overlay: its engine for "auto" reads the language that the window shows.
+                    languages = _ocrLanguages.GetLanguages();
+                    autoLanguage = _ocrLanguages.GetAutoLanguage();
                 }
                 catch (Exception error)
                 {

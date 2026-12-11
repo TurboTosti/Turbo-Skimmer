@@ -51,7 +51,8 @@ internal sealed record LiveModeFailure(OverlayStage Stage, Exception Error);
 /// <list type="bullet">
 /// <item><description><see cref="LiveChange.Unchanged"/>: nothing happens, and OCR does not run. Blinking tiles (a
 /// text caret) and animated tiles (a video, a log that keeps scrolling, a countdown, typing) do not count as
-/// changes.</description></item>
+/// changes. One exception: when the settings changed after the render of the overlay on the screen (for example
+/// "Bold whole syllables", R31), the loop renders its words again with the new settings, without OCR.</description></item>
 /// <item><description><see cref="LiveChange.Changed"/> with a big change (more than a quarter of the tiles: a scroll,
 /// a new page), or the first frame of a region: the old overlay is concealed at once (it no longer matches the
 /// screen). Then OCR runs, and the new overlay shows.</description></item>
@@ -85,6 +86,9 @@ internal sealed record LiveModeFailure(OverlayStage Stage, Exception Error);
 /// screen first). The wait for the session before counts toward this delay.</description></item>
 /// <item><description>Time: the tracker gets the clock time of each capture, because some of its rules count
 /// changes within a time (<see cref="LiveChangeTracker.RepeatWindow"/>, <see cref="LiveChangeTracker.StillFor"/>).</description></item>
+/// <item><description>Settings: each render reads the settings of that moment, so a change that the user saves while
+/// OCR runs applies to the result of that OCR call. The words keep the language tag of the engine that read them
+/// (<see cref="OcrPage.LanguageTag"/>). The OCR language is the setting at the start of the OCR call.</description></item>
 /// <item><description>Summary: when a session stops (<see cref="Stop"/> or an error), the loop writes one line with
 /// the counts of the session to the log (<see cref="LiveSessionStats.Summary"/>). It never has screen text.</description></item>
 /// <item><description>Cycles never overlap: one async loop runs them one after the other. The next cycle starts
@@ -136,8 +140,8 @@ internal sealed class LiveModeLoop
     private bool _fallbackLogged;
 
     /// <summary>Makes the loop. It does not run until <see cref="Start"/>.</summary>
-    /// <param name="settings">Gives the current settings. The scope is read at <see cref="Start"/>; the interval,
-    /// the OCR language and the style in each cycle.</param>
+    /// <param name="settings">Gives the current settings. The scope is read at <see cref="Start"/>; the interval and
+    /// the OCR language in each cycle; the style at each render.</param>
     /// <param name="screen">Finds and captures the screen region.</param>
     /// <param name="ocr">Reads the words.</param>
     /// <param name="renderer">Lays out and renders the overlay.</param>
@@ -268,7 +272,6 @@ internal sealed class LiveModeLoop
     {
         CycleCount++;
         state.Stats.CountCycle();
-        AppSettings settings = _settings();
         var total = Stopwatch.StartNew();
         state.Stage = OverlayStage.Capture;
         if (TryChooseRegion(state) is not { } region)
@@ -305,12 +308,16 @@ internal sealed class LiveModeLoop
             // A small change, or a tile that moves now: only the words on those tiles are old (T20). The overlay shows
             // again without them at once, and OCR reads the new words.
             state.HasResult = false;
-            await ShowWithoutOldWordsAsync(state, settings, token);
+            await ShowWithoutOldWordsAsync(state, token);
         }
         else if (change == LiveChange.Unchanged && state.HasResult)
         {
             UnchangedCount++;
-            RevealIfFresh(state);
+            if (!await RedrawWithNewSettingsAsync(state, token))
+            {
+                RevealIfFresh(state);
+            }
+
             return;
         }
         else
@@ -322,7 +329,7 @@ internal sealed class LiveModeLoop
 
         var lap = Stopwatch.StartNew();
         state.Stage = OverlayStage.Ocr;
-        OcrPage page = await _ocr.RecognizeAsync(pixels, settings.OcrLanguage, token);
+        OcrPage page = await _ocr.RecognizeAsync(pixels, _settings().OcrLanguage, token);
         double ocrMs = Lap(lap);
         token.ThrowIfCancellationRequested();
         state.Stats.CountOcr(ocrMs);
@@ -345,6 +352,9 @@ internal sealed class LiveModeLoop
         // capture, the words on the tiles that changed since this frame go too.
         OcrPage words = first ? state.Tracker.WithoutMovingWords(page) : state.Tracker.WithoutOldWords(page);
         state.Stage = OverlayStage.Render;
+        // The settings of now, not of the cycle start: a change that the user saved while OCR ran applies to this
+        // render (R31). The words keep the language tag of the engine that read them.
+        AppSettings settings = _settings();
         RenderedOverlay overlay = await _renderer.RenderAsync(words, pixels, settings, token);
         token.ThrowIfCancellationRequested();
 
@@ -361,7 +371,7 @@ internal sealed class LiveModeLoop
 
         state.Stage = OverlayStage.Show;
         lap.Restart();
-        Show(state, region, overlay, words, pixels);
+        Show(state, region, overlay, words, pixels, settings);
         state.FirstFrameShown = true;
         state.Stats.CountShown(overlay.WordCount, SinceStartMs(state));
         double showMs = Lap(lap);
@@ -369,14 +379,40 @@ internal sealed class LiveModeLoop
             total.Elapsed.TotalMilliseconds, overlay.WordCount));
         if (first)
         {
-            await LookAfterTheShowAsync(state, region, settings, token);
+            await LookAfterTheShowAsync(state, region, token);
         }
+    }
+
+    /// <summary>Renders the words of the overlay on the screen again when the settings changed after their render, for
+    /// example when the user saved "Bold whole syllables" (R31). The screen did not change, so the words and the frame
+    /// pixels still match it, and the words keep the language tag of the engine that read them. Returns false when the
+    /// settings did not change or no overlay is on the screen.</summary>
+    private async Task<bool> RedrawWithNewSettingsAsync(SessionState state, CancellationToken token)
+    {
+        AppSettings settings = _settings();
+        if (state.Shown is not { } shown || shown.Settings == settings)
+        {
+            return false;
+        }
+
+        state.Stage = OverlayStage.Render;
+        RenderedOverlay overlay = await _renderer.RenderAsync(shown.Words, shown.Pixels, settings, token);
+        token.ThrowIfCancellationRequested();
+        if (overlay.WordCount == 0)
+        {
+            HideFrame(state);
+            return true;
+        }
+
+        state.Stage = OverlayStage.Show;
+        Show(state, shown.Region, overlay, shown.Words, shown.Pixels, settings);
+        return true;
     }
 
     /// <summary>The look after the show of the first result (T17): one more capture with the rules of the check
     /// capture. A big change conceals the overlay at once, and the next cycle reads the new frame. A small change, or
     /// a tile that moves now, shows the overlay again without the old words (T20).</summary>
-    private async Task LookAfterTheShowAsync(SessionState state, PixelRect region, AppSettings settings, CancellationToken token)
+    private async Task LookAfterTheShowAsync(SessionState state, PixelRect region, CancellationToken token)
     {
         if (await CheckAsync(state, region, token) is not { } look)
         {
@@ -391,7 +427,7 @@ internal sealed class LiveModeLoop
 
         if (look is LiveChange.Changed or LiveChange.Moving)
         {
-            await ShowWithoutOldWordsAsync(state, settings, token);
+            await ShowWithoutOldWordsAsync(state, token);
         }
         else
         {
@@ -429,7 +465,7 @@ internal sealed class LiveModeLoop
     /// <summary>Shows the overlay on the screen again without the words that touch a changed or a moving tile of the
     /// last observed frame (T20). The rest of the overlay stays right: those tiles did not change. When no shown word
     /// is old, the overlay stays as it is. When no word is left, the overlay is concealed.</summary>
-    private async Task ShowWithoutOldWordsAsync(SessionState state, AppSettings settings, CancellationToken token)
+    private async Task ShowWithoutOldWordsAsync(SessionState state, CancellationToken token)
     {
         if (state.Shown is not { } shown)
         {
@@ -443,6 +479,7 @@ internal sealed class LiveModeLoop
             return;
         }
 
+        AppSettings settings = _settings();
         RenderedOverlay? overlay = null;
         if (words.WordCount > 0)
         {
@@ -459,15 +496,17 @@ internal sealed class LiveModeLoop
         }
 
         state.Stage = OverlayStage.Show;
-        Show(state, shown.Region, overlay, words, shown.Pixels);
+        Show(state, shown.Region, overlay, words, shown.Pixels, settings);
     }
 
-    /// <summary>Puts a rendered overlay on the screen and remembers its words for <see cref="ShowWithoutOldWordsAsync"/>.</summary>
-    private void Show(SessionState state, PixelRect region, RenderedOverlay overlay, OcrPage words, PixelBuffer pixels)
+    /// <summary>Puts a rendered overlay on the screen and remembers its words and settings for
+    /// <see cref="ShowWithoutOldWordsAsync"/> and <see cref="RedrawWithNewSettingsAsync"/>.</summary>
+    private void Show(SessionState state, PixelRect region, RenderedOverlay overlay, OcrPage words, PixelBuffer pixels,
+        AppSettings settings)
     {
         _surface.Show(region, overlay.Bitmap);
         state.Concealed = false;
-        state.Shown = new ShownFrame(region, words, pixels);
+        state.Shown = new ShownFrame(region, words, pixels, settings);
     }
 
     /// <summary>Gives the tracker the frame and the time of its capture, and counts a big or a small change.</summary>
@@ -743,5 +782,6 @@ internal sealed class LiveModeLoop
     /// <param name="Region">The screen region of the overlay.</param>
     /// <param name="Words">The words of the overlay, in frame pixels.</param>
     /// <param name="Pixels">The captured frame that the overlay was rendered on (it gives the word colours).</param>
-    private sealed record ShownFrame(PixelRect Region, OcrPage Words, PixelBuffer Pixels);
+    /// <param name="Settings">The settings of the render.</param>
+    private sealed record ShownFrame(PixelRect Region, OcrPage Words, PixelBuffer Pixels, AppSettings Settings);
 }
